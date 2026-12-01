@@ -60,6 +60,8 @@ ADR 0010은 정본 SQLite를 평문으로 시작하고 H01 뒤에 암호화 드�
 - F11. **암호화 → 다른 키**: 키로 연 연결의 `VACUUM INTO '<경로>'`는 **같은 키**로 암호화된 사본을 만든다. 그 사본을 같은 키로 열어 `PRAGMA hexrekey='<새 키>'`를 하면 새 키로만 열린다. `sqlcipher_export()`는 없고, `VACUUM INTO`·`ATTACH`의 URI 인자(`file:…?cipher=…`)는 URI가 꺼져 있어 열리지 않는다.
 - F12. `ATTACH … KEY x'…'`로 만든 파일은 `PRAGMA hexkey`로 같은 바이트를 준 연결에서 열린다. 두 길 모두 바이트를 **암호구**로 받아 chacha20의 KDF를 거친다(원시 키를 KDF 없이 주는 길은 확인하지 않았다).
 
+- F13. **미완료 저널이 남은 암호화 DB**(쓰다 만 트랜잭션의 파일과 `-journal`을 복사한 충돌 이미지): 맞는 키로 읽기 전용 열기는 `SQLITE_READONLY_ROLLBACK`으로 실패하고 저널이 남는다. 맞는 키로 읽기·쓰기 열기는 되살리고(커밋된 행만 남음) 저널을 지운다. **틀린 키로 읽기·쓰기 열기는 `SQLITE_CORRUPT`로 실패하면서 본 파일을 바꾼다**(저널은 남아 뒤에 맞는 키로 열면 되살아났다). 그래서 키 확인은 원본에 읽기·쓰기로 하지 않는다(R5).
+
 ### 검증할 가정 (확인 전에는 "된다"고 적지 않는다)
 
 | # | 가정 | 확인하는 곳 | 틀리면 |
@@ -170,7 +172,7 @@ export function channelDatabaseKey(post: (message: unknown) => void, timeoutMs?:
 // backend/src/database-unlock.ts (신규)
 export type ProfileState = "fresh" | "plaintext" | "encrypted";
 export function profileState(dataDir: string): ProfileState;
-export type DatabaseLockedCode = "db-key-missing" | "db-key-unavailable" | "db-key-wrong";
+export type DatabaseLockedCode = "db-key-missing" | "db-key-unavailable" | "db-key-wrong" | "db-unreadable";
 export class DatabaseLockedError extends Error { readonly code: DatabaseLockedCode; }
 export function unlockDatabase(input: {
   dataDir: string; keys: DatabaseKeySource | undefined; build: BuildKind;
@@ -182,7 +184,7 @@ export function encryptPlaintextProfile(input: {
 }): { migrated: string[] };   // 데이터 폴더 기준 상대 경로
 
 // backend/src/boot.ts — BootOptions.databaseKey?: DatabaseKeySource
-// backend/src/start-failure.ts — StartFailureReason에 "db-key-missing" | "db-key-unavailable" | "db-key-wrong" | "db-migration-failed"
+// backend/src/start-failure.ts — StartFailureReason에 "db-key-missing" | "db-key-unavailable" | "db-key-wrong" | "db-unreadable" | "db-migration-failed"
 // backend/src/composition.ts — openCanonicalDb(dir?: string, open?: OpenSqlDriver)
 ```
 
@@ -192,8 +194,8 @@ export function encryptPlaintextProfile(input: {
 
 ```mermaid
 flowchart TD
-  S["앱 시작"] --> U{"키를 풀 수 있는가? 암호화된 정본 쪽 파일마다 키로 읽기 전용 열기"}
-  U -->|"암호화된 파일이 있는데 키가 없거나 못 읽거나 맞지 않음"| B["시작 거절: db-key-missing, db-key-unavailable 또는 db-key-wrong. 파일을 만들지도 바꾸지도 지우지도 않는다"]
+  S["앱 시작"] --> U{"키를 풀 수 있는가? 암호화된 정본 쪽 파일마다 키 확인(저널이 있으면 데이터 폴더 밖 사본에서)"}
+  U -->|"암호화된 파일이 있는데 키가 없거나 못 읽거나 맞지 않거나 사본이 안 열림"| B["시작 거절: db-key-missing, db-key-unavailable, db-key-wrong 또는 db-unreadable. 파일을 만들지도 바꾸지도 지우지도 않는다"]
   U -->|"키가 모든 암호화 파일을 연다, 또는 암호화된 파일이 없어 새로 만듦"| W["남은 작업 파일을 버린다"]
   W --> P{"평문인 정본 쪽 파일이 있는가?"}
   P -->|"예"| JR["평문으로 열어 미완료 저널을 되살린다"]
@@ -222,12 +224,16 @@ flowchart TD
   | `fresh`·`plaintext` | `present` | 그 키를 쓴다(앞선 시작이 만들고 꺼진 키) |
   | `fresh`·`plaintext` | `missing` | `create()` 한 번. `present`가 아니면 `db-key-unavailable` |
   | `fresh`·`plaintext` | `unavailable` | `db-key-unavailable` |
-  | `encrypted` | `present` | 암호화된 정본 쪽 파일마다 그 키로 **읽기 전용** 열기(R3)를 해 본다. 하나라도 맞지 않으면 `db-key-wrong`. 모두 열리면 그 키를 쓴다 |
+  | `encrypted` | `present` | 암호화된 정본 쪽 파일마다 키를 확인한다(아래 R5a). 하나라도 `db-key-wrong`·`db-unreadable`이면 그 사유로 거절. 모두 통과하면 그 키를 쓴다 |
   | `encrypted` | `missing` | `db-key-missing`. **`create()`를 부르지 않는다** |
   | `encrypted` | `unavailable` | `db-key-unavailable` |
   | 키 출처 없음(`keys: undefined`) | — | 제품 빌드: `db-key-unavailable`. 개발·테스트 빌드: `encrypted` 프로필이면 `db-key-unavailable`, 아니면 `"plaintext"` |
 
-- **R6 잠김.** `DatabaseLockedError`(세 사유 모두 키 풀기 단계에서 난다. `db-key-wrong`도 R5의 읽기 전용 열기에서 정해지며 정본을 여는 뒤 단계로 미루지 않는다)는 시작을 거절한다(`StartFailureReason` 세 가지, 셸의 문구는 `start-failure-text.ts`). 키 풀기는 데이터 폴더의 다른 모든 일(백업 임시 폴더 지우기, 전환, 복원 적용, 벡터 폴더 지우기)보다 앞서고, 거절된 시작은 데이터 폴더의 파일을 **만들지도 바꾸지도 지우지도 않는다.**
+- **R5a 키 확인(원본을 바꾸지 않는다, F13).** 암호화된 정본 쪽 파일마다 두 단계로 본다. 원본과 원본의 저널에는 쓰지 않는다.
+  1. **키 대조**: 본 파일을 그 키로 읽기 전용으로 열어 스키마 표를 읽는다. 옆에 `-journal`이 있으면 원본 대신 **본 파일만의 사본**(데이터 폴더 밖 OS 임시 폴더, 암호문 그대로)으로 한다(원본 읽기 전용 열기는 `SQLITE_READONLY_ROLLBACK`). `SQLITE_NOTADB`이면 `db-key-wrong`.
+  2. **저널 되살리기 확인**(`-journal`이 있을 때만): 본 파일과 저널을 함께 임시 폴더에 복사해 사본을 읽기·쓰기로 열고 스키마 표를 읽는다. 실패하면 `db-unreadable`.
+  - 그 밖의 실패는 모두 `db-unreadable`이고 **`db-key-wrong`으로 알리지 않는다**(키 분실 안내를 따라 백업으로 되돌려 최근 데이터를 잃지 않게). 사본은 성공·실패와 관계없이 지운다. 통과한 원본의 저널은 그 뒤의 키 묶은 읽기·쓰기 열기가 되살린다.
+- **R6 잠김.** `DatabaseLockedError`(네 사유 모두 키 풀기 단계에서 난다. `db-key-wrong`·`db-unreadable`도 R5a에서 정해지며 정본을 여는 뒤 단계로 미루지 않는다)는 시작을 거절한다(`StartFailureReason` 네 가지, 셸의 문구는 `start-failure-text.ts`). 키 풀기는 데이터 폴더의 다른 모든 일(백업 임시 폴더 지우기, 전환, 복원 적용, 벡터 폴더 지우기)보다 앞서고, 거절된 시작은 데이터 폴더의 파일을 **만들지도 바꾸지도 지우지도 않는다.**
 - **R7 벡터 색인.** `SqliteVectorIndex`는 정본과 같은 키의 여는 함수를 받는다. 평문 색인 파일과 그 키로 열리지 않는 색인 파일은 "다른 파일"로 보아 지우고 빈 색인으로 시작한다(D7).
 - **R8 표시.** 키로 시작했고 정본 파일이 암호화돼 있으면 설정 응답의 `databaseEncryption`이 `applied`("적용됨")다.
 - **R9 구성요소.** 네이티브 저장 모듈은 하나다(D1). `EXTERNAL_PACKAGES`, 네이티브 진입 설정, `allowBuilds`, SBOM이 새 이름을 싣는다.
@@ -237,7 +243,7 @@ flowchart TD
 - **R10 파일 하나의 전환**(`encryptPlaintextFile`). 순서: ① 평문으로 한 번 열어 스키마 표를 읽고 닫는다(미완료 `-journal`·`-wal`이 평문 형식으로 되살아난다) ② `exportCopy`로 `<파일>.encrypting`에 복사 ③ 검증(R11) ④ 두 연결을 닫고, 원본 옆에 `-journal`이 없음을 확인한 뒤(있으면 `journal-left`) 작업 파일을 원본 이름으로 rename. 시작할 때 남아 있던 작업 파일과 그 저널은 먼저 지운다.
 - **R11 검증.** 작업 파일을 키로 열어 ① `integrity_check`가 `ok`, `foreign_key_check`가 빈 결과 ② 스키마 글이 원본과 같음 ③ 표마다 행 수가 원본과 같음 ④ **검색 결과**: FTS5 표마다 원본 색인의 단어에서 고른 표본(최대 40개)으로 양쪽에서 검색한 rowid 목록이 같음. 하나라도 다르면 `verify-failed`.
 - **R12 실패와 중단.** 복사·검증이 실패하면 작업 파일을 지우고 평문 원본은 그대로 두며 시작을 `db-migration-failed`로 거절한다(평문으로 계속 돌지 않는다). rename 전의 어느 순간에 꺼져도 원본은 바이트까지 그대로이고, 다음 시작이 처음부터 다시 한다.
-- **R13 시작 순서**(`boot.ts`, 위 그림). 키 풀기(R5의 읽기 전용 키 확인 포함) → `encryptPlaintextProfile`(`pki.sqlite`, `pki.sqlite.before-restore`, 그리고 복원 표식이 `staged`일 때의 `restore/staged.sqlite`를 차례로. 표식 없이 남은 `staged.sqlite`는 건드리지 않고 복원 코드가 지운다) → 복원 적용 → 정본 열기. 이전 버전이 남긴 복원 대기와 미완료 저널은 이 순서로 처리된다.
+- **R13 시작 순서**(`boot.ts`, 위 그림). 키 풀기(R5a의 키 확인 포함) → `encryptPlaintextProfile`(`pki.sqlite`, `pki.sqlite.before-restore`, 그리고 복원 표식이 `staged`일 때의 `restore/staged.sqlite`를 차례로. 표식 없이 남은 `staged.sqlite`는 건드리지 않고 복원 코드가 지운다) → 복원 적용 → 정본 열기. 이전 버전이 남긴 복원 대기와 미완료 저널은 이 순서로 처리된다.
 
 ### 백업·복원과 평문 잔여 (T3)
 
@@ -263,6 +269,7 @@ flowchart TD
 - **DBE-C4 (R1, R17).** 암호화 DB에서 표식이 든 행을 고치는 트랜잭션이 열려 있는 동안 `-journal` 파일이 있고 폴더의 바이트에 표식이 없다.
 - **DBE-C5 (R4).** 키 저장소가 만든 키는 다시 읽으면 같고 `db-key.json`에 키의 원래 바이트·16진·base64가 없다. 두 번째 `create()`는 키를 바꾸지 않는다. OS 보호 불가이면 `unavailable`이고 파일이 생기지 않으며, 읽을 수 없는 키 파일은 바뀌지 않는다.
 - **DBE-C6 (R5).** `unlockDatabase`가 R5 표대로 답한다: 대표로 `fresh`+`missing`은 `create()` 한 번에 키를 주고, `encrypted`+`missing`은 `db-key-missing`이며 `create()`를 부르지 않고, 제품 빌드에 키 출처가 없으면 `db-key-unavailable`이다.
+- **DBE-C7a (R5a, F13).** 맞는 키의 암호화 정본에 쓰다 만 `-journal`이 있는 충돌 이미지에서 키 출처로 `bootBackend`를 부르면 시작이 성공하고 정본은 커밋된 내용만 가지며 `-journal`이 없다. 같은 이미지에 틀린 키를 주면 `db-key-wrong` 또는 `db-unreadable`로 거절되고 데이터 폴더의 파일 목록과 각 파일의 SHA-256(저널 포함)이 시작 전과 같다.
 - **DBE-C7 (R6).** 암호화 프로필에서 키가 없거나 틀린 키 출처로 `bootBackend`를 부르면 거절되고 `startFailureReport`의 사유가 `db-key-missing`·`db-key-wrong`이며, 데이터 폴더의 파일 목록과 각 파일의 SHA-256이 시작 전과 같다.
 - **DBE-C8 (R7, R8).** 키 출처와 `vectorIndexing`으로 빈 프로필에서 시작하면 `pki.sqlite`와 `vectors/index.sqlite`가 `encrypted`로 분류되고 설정 응답이 `applied`다.
 
@@ -303,7 +310,7 @@ flowchart TD
 | 작업 | 내용 | 선행 | 완료 기준 |
 |---|---|---|---|
 | T0 | 이 스펙, ADR 0010 개정, C1~C18의 테스트를 실패 예상 표시로, 형식 1 백업 파일 fixture, 인터페이스 대역 | — | 테스트가 단언이나 "미구현"에서 실패함을 보인다 |
-| T1 | 드라이버 교체, 키 옵션과 확인, 키 저장소와 통로, 키 풀기, 잠김, 벡터 색인, 표시 | T0 | C1~C8 |
+| T1 | 드라이버 교체, 키 옵션과 확인, 키 저장소와 통로, 키 풀기, 잠김, 벡터 색인, 표시 | T0 | C1~C8, C7a |
 | T2 | 파일 전환, 프로필 전환, 시작 순서 | T1 | C9~C13 |
 | T3 | 백업 형식 2, 복원 준비·적용, 평문 잔여, 보호 범위 문서 유지 | T1, T2 | C14~C18 |
 | T4 | Windows 설치본 실측과 기록(수동) | T1~T3 | C19~C22 |
@@ -313,4 +320,5 @@ flowchart TD
 | 날짜 | 변경 | 사유 |
 |---|---|---|
 | 2026-12-01 | 초안 작성 | 이슈 #370 T0 |
+| 2026-12-01 | 키 확인 R5a 신설 — 저널이 있으면 데이터 폴더 밖 사본에서 확인, `db-unreadable` 사유 추가, C7a 추가, F13 | 델타 검토 N1: 읽기 전용 확인은 저널이 남은 맞는 키 프로필을 영구히 잠그고, 틀린 키 읽기·쓰기 열기는 원본을 바꾼다(F13 실측) |
 | 2026-12-01 | `db-key-wrong` 판정을 키 풀기 단계(암호화된 정본 쪽 파일마다 읽기 전용 열기)로 앞당김 — 그림, R5, R6, R13 | T0 독립 검토 M1: 작업 파일 정리·복원 적용 뒤에 판정하면 거절된 시작이 데이터 폴더를 바꿔 R6·C7과 어긋남 |

@@ -10,7 +10,8 @@ export function profileState(): ProfileState {
   throw new Error("not implemented: DBE-T1");
 }
 
-export type DatabaseLockedCode = "db-key-missing" | "db-key-unavailable" | "db-key-wrong";
+export type DatabaseLockedCode =
+  "db-key-missing" | "db-key-unavailable" | "db-key-wrong" | "db-unreadable";
 
 export class DatabaseLockedError extends Error {
   readonly code: DatabaseLockedCode;
