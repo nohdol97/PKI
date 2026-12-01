@@ -545,7 +545,8 @@ async function startBackend(
     backup: createBackupApi({
       db,
       dataDir: options.dataDir,
-      open,
+      engine: sqlEngine,
+      key: unlocked.key,
       vectorIndex: adapters.vectorIndex,
       tickets: localFiles.tickets,
       buildKind: options.localFiles?.typedPaths ? "development" : BUILD_KIND,

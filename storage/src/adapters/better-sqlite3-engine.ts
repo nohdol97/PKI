@@ -1,20 +1,25 @@
 import { existsSync, rmSync } from "node:fs";
 import { assertDatabaseKey } from "../database-key.ts";
 import type { CopyProtection, SqlDriver, SqlEngine, SqlRow } from "../sql-driver.ts";
-import { nativeConnection, openBetterSqlite3 } from "./better-sqlite3-driver.ts";
+import { nativeConnection, openBetterSqlite3, openPlainBytes } from "./better-sqlite3-driver.ts";
 
 const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const CREATE_HEAD = /^(CREATE\s+(?:UNIQUE\s+)?(?:VIRTUAL\s+)?(?:TABLE|INDEX|VIEW|TRIGGER)\s+)/i;
 
+/** The KEY clause of the attach: the key's hex, or the empty key that leaves the target plain. */
+const keyLiteral = (protection: CopyProtection) =>
+  protection === "plaintext" ? "''" : `x'${Buffer.from(protection).toString("hex")}'`;
+
 const isOwn = (row: SqlRow) => !String(row.name).startsWith("sqlite_");
 
 /**
- * DBE-A3 / F10: a plain database copied into a new encrypted file. The target is attached with its key, the tables
+ * DBE-A3 / F10: a database (plain or under any key) copied into a new file made with `protection`. The target is
+ * attached with its key (an empty one makes it plain: F9), the tables
  * are created there (a virtual table makes its shadow tables) and the rows copied as they are, FTS5 index tables
  * included, then the indexes, views and triggers (so no trigger fires on the copy). Index tables of FTS5 are
  * writable only outside the defensive mode.
  */
-function copyPlainToEncrypted(source: SqlDriver, targetPath: string, key: Uint8Array): void {
+function copyInto(source: SqlDriver, targetPath: string, protection: CopyProtection): void {
   const connection = nativeConnection(source);
   if (!connection) throw new Error("exportCopy needs a driver of this adapter");
   const native = connection.db;
@@ -46,7 +51,7 @@ function copyPlainToEncrypted(source: SqlDriver, targetPath: string, key: Uint8A
   let attached = false;
   try {
     source.exec(
-      `ATTACH DATABASE '${targetPath.replaceAll("'", "''")}' AS enc KEY x'${Buffer.from(key).toString("hex")}'`,
+      `ATTACH DATABASE '${targetPath.replaceAll("'", "''")}' AS enc KEY ${keyLiteral(protection)}`,
     );
     attached = true;
     source.exec("BEGIN");
@@ -87,19 +92,14 @@ function copyPlainToEncrypted(source: SqlDriver, targetPath: string, key: Uint8A
 export const betterSqlite3Engine: SqlEngine = {
   open: openBetterSqlite3,
   exportCopy(source: SqlDriver, targetPath: string, protection: CopyProtection) {
-    if (protection === "plaintext") throw new Error("not implemented: DBE-T3");
-    assertDatabaseKey(protection);
-    // a keyed source (a copy under another key) is the backup's and the restore's (T3)
-    if (nativeConnection(source)?.keyed) throw new Error("not implemented: DBE-T3");
+    if (protection !== "plaintext") assertDatabaseKey(protection);
     if (existsSync(targetPath)) throw new Error("exportCopy: the target exists");
     try {
-      copyPlainToEncrypted(source, targetPath, protection);
+      copyInto(source, targetPath, protection);
     } catch (error) {
       for (const suffix of ["", "-journal"]) rmSync(targetPath + suffix, { force: true });
       throw error;
     }
   },
-  openBytes: () => {
-    throw new Error("not implemented: DBE-T3");
-  },
+  openBytes: openPlainBytes,
 };

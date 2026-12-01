@@ -15,7 +15,12 @@ import {
   stageRestore,
   type SqlDriver,
 } from "@pki/storage";
-import { EmptyVectorIndex, openBetterSqlite3, SqliteVectorIndex } from "@pki/storage/adapters";
+import {
+  betterSqlite3Engine,
+  EmptyVectorIndex,
+  openBetterSqlite3,
+  SqliteVectorIndex,
+} from "@pki/storage/adapters";
 import { FakeEmbedder, send } from "@pki/testkit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bootBackend } from "./boot.ts";
@@ -168,7 +173,7 @@ describe("an applied restore (H01C3-R10)", () => {
     mkdirSync(folder);
     const { fileName, manifest } = createBackup({
       db: second.db,
-      open: openBetterSqlite3,
+      engine: betterSqlite3Engine,
       dataDir: dir,
       folder,
       passphrase: "correct horse battery staple",
@@ -182,7 +187,8 @@ describe("an applied restore (H01C3-R10)", () => {
     expect(
       stageRestore({
         db: second.db,
-        open: openBetterSqlite3,
+        engine: betterSqlite3Engine,
+        key: "plaintext",
         dataDir: dir,
         file: join(folder, fileName),
         passphrase: "correct horse battery staple",

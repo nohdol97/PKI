@@ -24,7 +24,7 @@ import {
   writeSetting,
   type BackupManifest,
 } from "@pki/storage";
-import { openBetterSqlite3 } from "@pki/storage/adapters";
+import { betterSqlite3Engine, openBetterSqlite3 } from "@pki/storage/adapters";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bootBackend } from "./boot.ts";
 import { CANONICAL_DB_FILE, openCanonicalDb } from "./composition.ts";
@@ -74,7 +74,7 @@ beforeEach(() => {
   });
   const { fileName } = createBackup({
     db,
-    open: openBetterSqlite3,
+    engine: betterSqlite3Engine,
     dataDir: data,
     folder,
     passphrase: PASSPHRASE,
@@ -87,7 +87,8 @@ beforeEach(() => {
   backupId = (openManifest(file, PASSPHRASE).manifest as BackupManifest).backupId;
   const staged = stageRestore({
     db,
-    open: openBetterSqlite3,
+    engine: betterSqlite3Engine,
+    key: "plaintext",
     dataDir: data,
     file,
     passphrase: PASSPHRASE,
@@ -104,7 +105,10 @@ describe("restore.adopt (RLD-C1, C2)", () => {
   it("C1: the previous copy removed by hand after an unverified undo, the restored database is finished at the next start", async () => {
     writeFileSync(before(), "not a database");
     expect(() =>
-      rollbackRestore({ dataDir: data, applied: true, finished: false }, "start-failed"),
+      rollbackRestore(
+        { dataDir: data, open: openBetterSqlite3, applied: true, finished: false },
+        "start-failed",
+      ),
     ).toThrow(RestoreStateError);
     rmSync(before());
 
@@ -130,7 +134,10 @@ describe("restore.adopt (RLD-C1, C2)", () => {
       marked.close();
       writeFileSync(before(), "not a database");
       expect(() =>
-        rollbackRestore({ dataDir: data, applied: true, finished: false }, "start-failed"),
+        rollbackRestore(
+          { dataDir: data, open: openBetterSqlite3, applied: true, finished: false },
+          "start-failed",
+        ),
       ).toThrow(RestoreStateError);
       rmSync(before());
 

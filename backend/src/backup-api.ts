@@ -23,10 +23,11 @@ import {
   stageRestore,
   writeSetting,
   type BackupManifest,
-  type OpenSqlDriver,
+  type CopyProtection,
   type RestoreSummary,
   type ScryptCost,
   type SqlDriver,
+  type SqlEngine,
 } from "@pki/storage";
 import { accessSync, constants, existsSync, realpathSync, statSync } from "node:fs";
 import { basename, join, resolve, sep } from "node:path";
@@ -36,8 +37,10 @@ import { readIndexFacts, readRestoreLast } from "./restore-boot.ts";
 export interface BackupApiOptions {
   db: SqlDriver;
   dataDir: string;
-  /** Opens a SQLite file (the composition point's driver): the snapshot's facts and the staged file's checks. */
-  open: OpenSqlDriver;
+  /** The composition point's driver: the snapshot's copy and facts and the staged file's checks (DBE-R14, R15). */
+  engine: SqlEngine;
+  /** What the staged file is made with: this start's key, or `"plaintext"` for a start that has none. */
+  key: CopyProtection;
   vectorIndex: Pick<VectorIndex, "embeddingSpace" | "appliedChangeSeq">;
   tickets: ApprovalTickets;
   /** Read from the build, never from a request. */
@@ -192,7 +195,7 @@ export function createBackupApi(options: BackupApiOptions): BackupApi {
       try {
         const made = createBackup({
           db,
-          open: options.open,
+          engine: options.engine,
           dataDir,
           folder,
           passphrase,
@@ -253,7 +256,8 @@ export function createBackupApi(options: BackupApiOptions): BackupApi {
       if (previousCopy()) return { status: "refused", code: "already-pending" };
       const result = stageRestore({
         db,
-        open: options.open,
+        engine: options.engine,
+        key: options.key,
         dataDir,
         file: file.path,
         passphrase,

@@ -45,44 +45,11 @@ function applyKey(db: Database.Database, hex: string): void {
   }
 }
 
-export const openBetterSqlite3: OpenSqlDriver = (path, options = {}) => {
-  const {
-    busyTimeoutMs = 5000,
-    commitRetryDelaysMs = [100, 400, 1600],
-    sleep = blockingSleep,
-  } = options;
-  const hex = keyHex(path, options);
-  // a plain file is never opened with a key, and nothing is opened before this check
-  const existing = hex === undefined ? undefined : classifyDatabaseFile(path);
-  if (existing === "plaintext") throw new DatabaseKeyError("not-encrypted");
-  const created = existing === "absent" && !existsSync(path);
-  const db = new Database(path, options.readonly ? { readonly: true, fileMustExist: true } : {});
-  try {
-    if (hex !== undefined) applyKey(db, hex);
-    db.pragma(`busy_timeout = ${busyTimeoutMs}`);
-    // V02-R12: a deleted row's bytes are overwritten, not left in free space. The
-    // setting lives on the connection, so it is set on every open, never in a migration.
-    db.pragma("secure_delete = ON");
-    // WAL would keep the purged pages in -wal after commit, and a file remembers WAL
-    // across opens, so the rollback journal (deleted at commit) is pinned (review B2).
-    db.pragma("journal_mode = DELETE");
-    // A row's history lines go with the row through ON DELETE CASCADE (S01-R6), and every other cascade
-    // of the schema too; the setting is per connection, so it is set here, not left to a compile default.
-    db.pragma("foreign_keys = ON");
-    if (hex !== undefined && existing === "absent") {
-      // the first page is written now, so the file on disk is seen to be encrypted before anyone relies on it (DBE-R3)
-      db.pragma("user_version = 0");
-      if (classifyDatabaseFile(path) !== "encrypted") throw new DatabaseKeyError("not-encrypted");
-    }
-  } catch (error) {
-    try {
-      db.close();
-    } catch {
-      // the error that stopped the open is the one to report
-    }
-    if (created) for (const suffix of ["", "-journal"]) rmSync(path + suffix, { force: true });
-    throw error;
-  }
+function wrapConnection(
+  db: Database.Database,
+  keyed: boolean,
+  { commitRetryDelaysMs, sleep }: Required<Pick<SqlDriverOptions, "commitRetryDelaysMs" | "sleep">>,
+): SqlDriver {
   const statements = new Map<string, Database.Statement>();
   const statement = (sql: string): Database.Statement => {
     const kept = statements.get(sql);
@@ -136,6 +103,59 @@ export const openBetterSqlite3: OpenSqlDriver = (path, options = {}) => {
       db.close();
     },
   };
-  natives.set(driver, { db, keyed: hex !== undefined });
+  natives.set(driver, { db, keyed });
   return driver;
+}
+
+export const openBetterSqlite3: OpenSqlDriver = (path, options = {}) => {
+  const {
+    busyTimeoutMs = 5000,
+    commitRetryDelaysMs = [100, 400, 1600],
+    sleep = blockingSleep,
+  } = options;
+  const hex = keyHex(path, options);
+  // a plain file is never opened with a key, and nothing is opened before this check
+  const existing = hex === undefined ? undefined : classifyDatabaseFile(path);
+  if (existing === "plaintext") throw new DatabaseKeyError("not-encrypted");
+  const created = existing === "absent" && !existsSync(path);
+  const db = new Database(path, options.readonly ? { readonly: true, fileMustExist: true } : {});
+  try {
+    if (hex !== undefined) applyKey(db, hex);
+    db.pragma(`busy_timeout = ${busyTimeoutMs}`);
+    // V02-R12: a deleted row's bytes are overwritten, not left in free space. The
+    // setting lives on the connection, so it is set on every open, never in a migration.
+    db.pragma("secure_delete = ON");
+    // WAL would keep the purged pages in -wal after commit, and a file remembers WAL
+    // across opens, so the rollback journal (deleted at commit) is pinned (review B2).
+    db.pragma("journal_mode = DELETE");
+    // A row's history lines go with the row through ON DELETE CASCADE (S01-R6), and every other cascade
+    // of the schema too; the setting is per connection, so it is set here, not left to a compile default.
+    db.pragma("foreign_keys = ON");
+    if (hex !== undefined && existing === "absent") {
+      // the first page is written now, so the file on disk is seen to be encrypted before anyone relies on it (DBE-R3)
+      db.pragma("user_version = 0");
+      if (classifyDatabaseFile(path) !== "encrypted") throw new DatabaseKeyError("not-encrypted");
+    }
+  } catch (error) {
+    try {
+      db.close();
+    } catch {
+      // the error that stopped the open is the one to report
+    }
+    if (created) for (const suffix of ["", "-journal"]) rmSync(path + suffix, { force: true });
+    throw error;
+  }
+  return wrapConnection(db, hex !== undefined, { commitRetryDelaysMs, sleep });
 };
+
+/** DBE-R15, D11: the bytes of a plain SQLite file as an in-memory database; nothing is written to disk. */
+export function openPlainBytes(bytes: Uint8Array): SqlDriver {
+  const db = new Database(Buffer.from(bytes));
+  try {
+    db.pragma("foreign_keys = ON");
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  return wrapConnection(db, false, { commitRetryDelaysMs: [], sleep: blockingSleep });
+}

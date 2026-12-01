@@ -12,7 +12,7 @@ import {
   registerConnectorInstance,
   saveSourceRecord,
 } from "@pki/storage";
-import { openBetterSqlite3 } from "@pki/storage/adapters";
+import { betterSqlite3Engine, openBetterSqlite3 } from "@pki/storage/adapters";
 import { canariesLeft, send } from "@pki/testkit";
 import { createHash } from "node:crypto";
 import {
@@ -231,7 +231,7 @@ describe("backup.api refusals (H01-C2a)", () => {
     if (bumpSchema) db.exec(`PRAGMA user_version = ${migrations.length + 1}`);
     const made = createBackup({
       db,
-      open: openBetterSqlite3,
+      engine: betterSqlite3Engine,
       dataDir: data,
       folder,
       passphrase: PASSPHRASE,
@@ -364,7 +364,7 @@ describe("backup.api refusals (H01-C2a)", () => {
     migrate(db, migrations.slice(0, migrations.length - 1));
     const made = createBackup({
       db,
-      open: openBetterSqlite3,
+      engine: betterSqlite3Engine,
       dataDir: older,
       folder,
       passphrase: PASSPHRASE,
