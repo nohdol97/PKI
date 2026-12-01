@@ -35,7 +35,7 @@ import { readLedgerSeq } from "./canonical-transaction.ts";
 import { readKey } from "./identity.ts";
 import { migrate, migrations, schemaVersion } from "./migrations.ts";
 import { readChangeSeq } from "./revisions.ts";
-import type { OpenSqlDriver, SqlDriver } from "./sql-driver.ts";
+import type { CopyProtection, OpenSqlDriver, SqlDriver, SqlEngine } from "./sql-driver.ts";
 
 /** The folder the user chose for backup files (H01-R7). */
 export const BACKUP_FOLDER_SETTING = "backup.folder";
@@ -196,7 +196,9 @@ function removeStalePartials(folder: string): void {
 
 export interface CreateBackupInput {
   db: SqlDriver;
-  open: OpenSqlDriver;
+  /** DBE-T3 replaces this with the required `engine`. */
+  open?: OpenSqlDriver;
+  engine?: SqlEngine;
   dataDir: string;
   folder: string;
   passphrase: string;
@@ -216,6 +218,7 @@ export function createBackup(input: CreateBackupInput): {
   fileName: string;
   manifest: BackupManifest;
 } {
+  if (input.engine || !input.open) throw new Error("not implemented: DBE-T3");
   if (input.passphrase.length < MIN_PASSPHRASE_LENGTH) throw new BackupFileError("weak-passphrase");
   const snapshot = createSnapshot(input.db, input.dataDir);
   try {
@@ -391,7 +394,11 @@ export type StageResult =
 export interface StageInput {
   /** The live database: read for the installation check, never written. */
   db: SqlDriver;
-  open: OpenSqlDriver;
+  /** DBE-T3 replaces this with the required `engine`. */
+  open?: OpenSqlDriver;
+  engine?: SqlEngine;
+  /** What `staged.sqlite` is made with (DBE-R15); DBE-T3 makes it required. */
+  key?: CopyProtection;
   dataDir: string;
   file: string;
   passphrase: string;
@@ -461,7 +468,9 @@ const refused = (code: RestoreRefusal): StageResult => ({ status: "refused", cod
  * `restore/` and answers its code; the live database is only read.
  */
 export function stageRestore(input: StageInput): StageResult {
+  if (input.engine || !input.open) throw new Error("not implemented: DBE-T3");
   const { dataDir } = input;
+  const open = input.open;
   let existing: RestoreMarker | undefined;
   try {
     existing = readPending(dataDir);
@@ -496,7 +505,7 @@ export function stageRestore(input: StageInput): StageResult {
       counts: manifest.counts,
       embeddingSpace: manifest.embeddingSpace ?? null,
     };
-    const verdict = checkAndLift(input, opened, manifest, stagedPath, summary);
+    const verdict = checkAndLift(input, open, opened, manifest, stagedPath, summary);
     if (verdict) {
       removeRestoreArtifacts(dataDir);
       return refused(verdict);
@@ -540,6 +549,7 @@ function keepLocalSettings(live: SqlDriver, staged: SqlDriver, summary: RestoreS
 /** The checks of R9 in order on the unpacked file; the code of the first that fails, or undefined. */
 function checkAndLift(
   input: StageInput,
+  open: OpenSqlDriver,
   opened: OpenedBackup,
   manifest: BackupManifest,
   stagedPath: string,
@@ -552,7 +562,7 @@ function checkAndLift(
   }
   let staged: SqlDriver;
   try {
-    staged = input.open(stagedPath);
+    staged = open(stagedPath);
   } catch {
     return "damaged";
   }
@@ -583,7 +593,7 @@ function checkAndLift(
     }
     // ⑥ the staged file holds the schema this build makes and nothing else: a trigger, view or changed table
     // a snapshot carries would run in the live database (it could undo the finish's clearing, or swallow deletes)
-    const expected = reference(input.open);
+    const expected = reference(open);
     const found = schemaLines(staged);
     if (found.length !== expected.length || found.some((line, i) => line !== expected[i])) {
       return "foreign-schema";

@@ -3,6 +3,12 @@
 // the driver can be swapped (e.g. for an encrypting build, ADR 0010).
 // Extension loading is deliberately absent until a vector index needs it.
 
+/** The key of an encrypted database file: exactly 32 bytes (DBE-D2). */
+export type DatabaseKey = Uint8Array;
+export const DATABASE_KEY_BYTES = 32;
+/** What a copy is protected with. Plain only when this word is given. */
+export type CopyProtection = DatabaseKey | "plaintext";
+
 export type SqlValue = string | number | bigint | Uint8Array | null;
 
 export type SqlRow = Record<string, SqlValue>;
@@ -50,7 +56,18 @@ export interface SqlDriverOptions {
   commitRetryDelaysMs?: readonly number[];
   /** Waits `ms` (default blocks the thread: the driver is synchronous). A test replaces it. */
   sleep?: (ms: number) => void;
+  /** DBE-R1: given, a new file is encrypted with this key and an existing one must be encrypted with it. Absent: plain. */
+  key?: DatabaseKey;
 }
 
 /** Opens (creating if absent) the database file at `path`; `:memory:` is allowed. */
 export type OpenSqlDriver = (path: string, options?: SqlDriverOptions) => SqlDriver;
+
+/** What an encrypting driver adds to the port; code above the port receives only this (DBE-R1). */
+export interface SqlEngine {
+  open: OpenSqlDriver;
+  /** A consistent full copy of `source` at `targetPath` (which must not exist); a failure leaves no target file. */
+  exportCopy(source: SqlDriver, targetPath: string, protection: CopyProtection): void;
+  /** Opens the bytes of a plain SQLite file as an in-memory database; nothing is written to disk. */
+  openBytes(bytes: Uint8Array): SqlDriver;
+}

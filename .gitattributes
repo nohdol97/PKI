@@ -1,3 +1,6 @@
 # I02A-C10: the committed fixtures must stay byte-identical to the generator output on every
 # platform, so no end-of-line conversion or text filtering (core.autocrlf) may touch them.
 fixtures/documents/** -text
+
+# DBE-C14: a real format 1 backup made by the code before DBE; never converted or diffed as text.
+*.pkibak binary

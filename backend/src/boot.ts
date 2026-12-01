@@ -7,6 +7,7 @@
 // hand over the session and where secrets come from: dev.ts (stdout, environment)
 // and shell.ts (the Electron shell's parent channel for both).
 import type {
+  DatabaseKeySource,
   EmbeddingProvider,
   KnowledgeEngine,
   LLMProvider,
@@ -123,6 +124,8 @@ export interface BootOptions {
    * the start (`SiteRegistrationInvalidError`) before the canonical DB is opened.
    */
   site?: SiteRegistration | undefined;
+  /** Where the database key comes from (DBE-R4); absent only in development and test builds (DBE-D6). */
+  databaseKey?: DatabaseKeySource | undefined;
   /** Fresh per run, handed over in-process by the entry. */
   token: string;
   allowedOrigins: readonly string[];
@@ -245,6 +248,7 @@ async function startBackend(
   options: BootOptions,
   holder: { restore?: RestoreRun },
 ): Promise<BootedBackend> {
+  if (options.databaseKey) throw new Error("not implemented: DBE-T1");
   const site = options.site ?? publicSite;
   // the policy before any file is opened: a name that is not implemented stops the start (I04-H2 ①)
   const policy = productScopePolicy(options.scopePolicy, site.scopePolicy);
