@@ -192,9 +192,9 @@ export function encryptPlaintextProfile(input: {
 
 ```mermaid
 flowchart TD
-  S["앱 시작"] --> U{"키를 풀 수 있는가?"}
-  U -->|"암호화된 파일이 있는데 키가 없거나 못 읽음"| B["시작 거절: db-key-missing 또는 db-key-unavailable. 파일을 만들지도 바꾸지도 지우지도 않는다"]
-  U -->|"키 있음, 또는 암호화된 파일이 없어 새로 만듦"| W["남은 작업 파일을 버린다"]
+  S["앱 시작"] --> U{"키를 풀 수 있는가? 암호화된 정본 쪽 파일마다 키로 읽기 전용 열기"}
+  U -->|"암호화된 파일이 있는데 키가 없거나 못 읽거나 맞지 않음"| B["시작 거절: db-key-missing, db-key-unavailable 또는 db-key-wrong. 파일을 만들지도 바꾸지도 지우지도 않는다"]
+  U -->|"키가 모든 암호화 파일을 연다, 또는 암호화된 파일이 없어 새로 만듦"| W["남은 작업 파일을 버린다"]
   W --> P{"평문인 정본 쪽 파일이 있는가?"}
   P -->|"예"| JR["평문으로 열어 미완료 저널을 되살린다"]
   JR --> M["암호화 작업 파일로 복사"]
@@ -203,9 +203,7 @@ flowchart TD
   V -->|"예"| SW["한 번의 rename으로 교체"]
   SW --> P
   P -->|"아니오"| R["복원 대기 적용: restore-boot, 키로 연다"]
-  R --> O{"암호화 정본이 키로 열리는가?"}
-  O -->|"아니오"| B2["시작 거절: db-key-wrong. 키 없이 다시 열지 않는다"]
-  O -->|"예"| F["스키마 마이그레이션, 삭제 장부 재적용, 복원 마무리"]
+  R --> F["정본을 키로 열기, 스키마 마이그레이션, 삭제 장부 재적용, 복원 마무리"]
   F --> VX["벡터 색인을 같은 키로 연다. 평문이거나 못 여는 색인은 지우고 다시 만든다"]
 ```
 
@@ -224,12 +222,12 @@ flowchart TD
   | `fresh`·`plaintext` | `present` | 그 키를 쓴다(앞선 시작이 만들고 꺼진 키) |
   | `fresh`·`plaintext` | `missing` | `create()` 한 번. `present`가 아니면 `db-key-unavailable` |
   | `fresh`·`plaintext` | `unavailable` | `db-key-unavailable` |
-  | `encrypted` | `present` | 그 키를 쓴다. 열 때 맞지 않으면 `db-key-wrong`(R6) |
+  | `encrypted` | `present` | 암호화된 정본 쪽 파일마다 그 키로 **읽기 전용** 열기(R3)를 해 본다. 하나라도 맞지 않으면 `db-key-wrong`. 모두 열리면 그 키를 쓴다 |
   | `encrypted` | `missing` | `db-key-missing`. **`create()`를 부르지 않는다** |
   | `encrypted` | `unavailable` | `db-key-unavailable` |
   | 키 출처 없음(`keys: undefined`) | — | 제품 빌드: `db-key-unavailable`. 개발·테스트 빌드: `encrypted` 프로필이면 `db-key-unavailable`, 아니면 `"plaintext"` |
 
-- **R6 잠김.** `DatabaseLockedError`와 정본을 열 때의 `key-wrong`은 시작을 거절한다(`StartFailureReason` 세 가지, 셸의 문구는 `start-failure-text.ts`). 키 풀기는 데이터 폴더의 다른 모든 일(백업 임시 폴더 지우기, 전환, 복원 적용, 벡터 폴더 지우기)보다 앞서고, 거절된 시작은 데이터 폴더의 파일을 **만들지도 바꾸지도 지우지도 않는다.**
+- **R6 잠김.** `DatabaseLockedError`(세 사유 모두 키 풀기 단계에서 난다. `db-key-wrong`도 R5의 읽기 전용 열기에서 정해지며 정본을 여는 뒤 단계로 미루지 않는다)는 시작을 거절한다(`StartFailureReason` 세 가지, 셸의 문구는 `start-failure-text.ts`). 키 풀기는 데이터 폴더의 다른 모든 일(백업 임시 폴더 지우기, 전환, 복원 적용, 벡터 폴더 지우기)보다 앞서고, 거절된 시작은 데이터 폴더의 파일을 **만들지도 바꾸지도 지우지도 않는다.**
 - **R7 벡터 색인.** `SqliteVectorIndex`는 정본과 같은 키의 여는 함수를 받는다. 평문 색인 파일과 그 키로 열리지 않는 색인 파일은 "다른 파일"로 보아 지우고 빈 색인으로 시작한다(D7).
 - **R8 표시.** 키로 시작했고 정본 파일이 암호화돼 있으면 설정 응답의 `databaseEncryption`이 `applied`("적용됨")다.
 - **R9 구성요소.** 네이티브 저장 모듈은 하나다(D1). `EXTERNAL_PACKAGES`, 네이티브 진입 설정, `allowBuilds`, SBOM이 새 이름을 싣는다.
@@ -239,7 +237,7 @@ flowchart TD
 - **R10 파일 하나의 전환**(`encryptPlaintextFile`). 순서: ① 평문으로 한 번 열어 스키마 표를 읽고 닫는다(미완료 `-journal`·`-wal`이 평문 형식으로 되살아난다) ② `exportCopy`로 `<파일>.encrypting`에 복사 ③ 검증(R11) ④ 두 연결을 닫고, 원본 옆에 `-journal`이 없음을 확인한 뒤(있으면 `journal-left`) 작업 파일을 원본 이름으로 rename. 시작할 때 남아 있던 작업 파일과 그 저널은 먼저 지운다.
 - **R11 검증.** 작업 파일을 키로 열어 ① `integrity_check`가 `ok`, `foreign_key_check`가 빈 결과 ② 스키마 글이 원본과 같음 ③ 표마다 행 수가 원본과 같음 ④ **검색 결과**: FTS5 표마다 원본 색인의 단어에서 고른 표본(최대 40개)으로 양쪽에서 검색한 rowid 목록이 같음. 하나라도 다르면 `verify-failed`.
 - **R12 실패와 중단.** 복사·검증이 실패하면 작업 파일을 지우고 평문 원본은 그대로 두며 시작을 `db-migration-failed`로 거절한다(평문으로 계속 돌지 않는다). rename 전의 어느 순간에 꺼져도 원본은 바이트까지 그대로이고, 다음 시작이 처음부터 다시 한다.
-- **R13 시작 순서**(`boot.ts`, 위 그림). 키 풀기 → `encryptPlaintextProfile`(`pki.sqlite`, `pki.sqlite.before-restore`, 그리고 복원 표식이 `staged`일 때의 `restore/staged.sqlite`를 차례로. 표식 없이 남은 `staged.sqlite`는 건드리지 않고 복원 코드가 지운다) → 복원 적용 → 정본 열기. 이전 버전이 남긴 복원 대기와 미완료 저널은 이 순서로 처리된다.
+- **R13 시작 순서**(`boot.ts`, 위 그림). 키 풀기(R5의 읽기 전용 키 확인 포함) → `encryptPlaintextProfile`(`pki.sqlite`, `pki.sqlite.before-restore`, 그리고 복원 표식이 `staged`일 때의 `restore/staged.sqlite`를 차례로. 표식 없이 남은 `staged.sqlite`는 건드리지 않고 복원 코드가 지운다) → 복원 적용 → 정본 열기. 이전 버전이 남긴 복원 대기와 미완료 저널은 이 순서로 처리된다.
 
 ### 백업·복원과 평문 잔여 (T3)
 
@@ -315,3 +313,4 @@ flowchart TD
 | 날짜 | 변경 | 사유 |
 |---|---|---|
 | 2026-12-01 | 초안 작성 | 이슈 #370 T0 |
+| 2026-12-01 | `db-key-wrong` 판정을 키 풀기 단계(암호화된 정본 쪽 파일마다 읽기 전용 열기)로 앞당김 — 그림, R5, R6, R13 | T0 독립 검토 M1: 작업 파일 정리·복원 적용 뒤에 판정하면 거절된 시작이 데이터 폴더를 바꿔 R6·C7과 어긋남 |
