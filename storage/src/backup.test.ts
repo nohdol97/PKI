@@ -9,14 +9,16 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import Database from "better-sqlite3";
+import Database from "better-sqlite3-multiple-ciphers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openBetterSqlite3 } from "./adapters/better-sqlite3-driver.ts";
+import { betterSqlite3Engine } from "./adapters/better-sqlite3-engine.ts";
 import {
   BACKUP_FOLDER_SETTING,
   BACKUP_TMP_DIR,
@@ -34,7 +36,13 @@ import {
   stageRestore,
   type BackupManifest,
 } from "./backup.ts";
-import { decryptSnapshot, openManifest, writeBackupFile } from "./backup-file.ts";
+import {
+  decryptSnapshot,
+  deriveBackupKey,
+  openBackup,
+  openManifest,
+  writeBackupFile,
+} from "./backup-file.ts";
 import { prepareCanonicalDb, readKey } from "./identity.ts";
 import { insertItem, saveFact, saveRelation, type KnowledgeAttributes } from "./knowledge.ts";
 import { migrate, migrations, schemaVersion } from "./migrations.ts";
@@ -43,6 +51,7 @@ import { readSetting, writeSetting } from "./settings.ts";
 import { registerConnectorInstance, saveSourceRecord } from "./sources.ts";
 import type { SqlDriver } from "./sql-driver.ts";
 
+const KEY = new Uint8Array(32).fill(7); // a snapshot key of this file
 const PASSPHRASE = "correct horse battery staple";
 const FAST = { N: 1024, r: 8, p: 1 };
 const NOW = new Date("2026-11-23T01:02:03.000Z");
@@ -96,7 +105,7 @@ afterEach(() => {
 const make = (db = live, extra: Partial<Parameters<typeof createBackup>[0]> = {}) =>
   createBackup({
     db,
-    open: openBetterSqlite3,
+    engine: betterSqlite3Engine,
     dataDir: data,
     folder,
     passphrase: PASSPHRASE,
@@ -114,7 +123,8 @@ const stage = (
   const manifest = openManifest(join(folder, fileName), PASSPHRASE).manifest as BackupManifest;
   return stageRestore({
     db: into,
-    open: openBetterSqlite3,
+    engine: betterSqlite3Engine,
+    key: "plaintext",
     dataDir: data,
     file: join(folder, fileName),
     passphrase: PASSPHRASE,
@@ -130,7 +140,7 @@ describe("backup.manifest and snapshot (H01-C1a)", () => {
     expect(fileName).toMatch(/^pki-backup-20261123T010203Z\.pkibak$/);
     expect(readSetting(live, BACKUP_FOLDER_SETTING)).toBeUndefined(); // the folder is the API's to record
     expect(manifest).toMatchObject({
-      formatVersion: 1,
+      formatVersion: 2,
       createdAt: NOW.toISOString(),
       schemaVersion: schemaVersion(live),
       embeddingSpace: SPACE,
@@ -158,7 +168,10 @@ describe("backup.manifest and snapshot (H01-C1a)", () => {
     expect(done.manifest).toEqual(manifest);
     expect(sha(out)).toBe(manifest.snapshotSha256);
     expect(readFileSync(out).length).toBe(manifest.snapshotBytes);
-    const copy = openBetterSqlite3(out);
+    // a format 2 snapshot is itself an encrypted database, its key made from the passphrase (DBE-R14)
+    const copy = openBetterSqlite3(out, {
+      key: openBackup(join(folder, fileName), PASSPHRASE).snapshotKey as Uint8Array,
+    });
     const facts = readSnapshotFacts(copy);
     copy.close();
     expect({ ...facts }).toMatchObject({
@@ -174,9 +187,9 @@ describe("backup.manifest and snapshot (H01-C1a)", () => {
   });
 
   it("a row written after the snapshot is in neither the manifest facts nor the copy", () => {
-    const snapshot = createSnapshot(live, data);
+    const snapshot = createSnapshot(betterSqlite3Engine, live, data, KEY);
     saveSourceRecord(live, "c1", { namespace: "n", externalId: "later", title: "L", body: "나중" });
-    const copy = openBetterSqlite3(snapshot);
+    const copy = openBetterSqlite3(snapshot, { key: KEY });
     expect(readSnapshotFacts(copy).counts.sources).toBe(2);
     expect(copy.all("SELECT count(*) AS n FROM sources WHERE external_id = 'later'")[0]?.n).toBe(0);
     copy.close();
@@ -259,9 +272,11 @@ describe("restore.stage (H01-C2a, storage half)", () => {
   );
 
   it("refuses a manifest that lies about the snapshot as damaged (encrypted correctly: only the hash check can see it)", () => {
-    const snapshot = createSnapshot(live, data);
+    const derived = deriveBackupKey(PASSPHRASE, FAST);
+    const snapshot = createSnapshot(betterSqlite3Engine, live, data, derived.snapshotKey);
     writeBackupFile(join(folder, "lying.pkibak"), {
       passphrase: PASSPHRASE,
+      derived,
       createdAt: NOW.toISOString(),
       schemaVersion: schemaVersion(live),
       manifest: { ...make().manifest, backupId: "liar", snapshotSha256: "0".repeat(64) },
@@ -358,11 +373,17 @@ describe("restore.stage (H01-C2a, storage half)", () => {
   });
 
   it("refuses a trigger whose name starts with sqlite_ (written into the schema table directly) (S1-D1)", () => {
-    const file = join(root, "sqlitename.sqlite");
-    const crafted = seeded(file);
-    crafted.close();
+    // a new backup's copy leaves such an object behind (`exportCopy` skips `sqlite_` names), so the hostile file is
+    // made by hand: a clean snapshot under this backup's keys, then the row written into its schema table
+    const clean = seeded(join(root, "sqlitename.sqlite"));
+    const base = make(clean).manifest;
+    const derived = deriveBackupKey(PASSPHRASE, FAST);
+    const snapshot = createSnapshot(betterSqlite3Engine, clean, data, derived.snapshotKey);
+    clean.close();
     // SQLite refuses `sqlite_` names in CREATE, not in the rows it reads: the row is written with the schema unlocked
-    const raw = new Database(file);
+    const raw = new Database(snapshot);
+    raw.pragma("cipher='chacha20'");
+    raw.pragma(`hexkey='${Buffer.from(derived.snapshotKey).toString("hex")}'`);
     raw.unsafeMode(true);
     raw.pragma("writable_schema = ON");
     raw
@@ -377,16 +398,28 @@ describe("restore.stage (H01-C2a, storage half)", () => {
     raw.pragma("writable_schema = OFF");
     raw.pragma("schema_version = 12345");
     raw.close();
-    const reopened = openBetterSqlite3(file);
-    expect(reopened.all("SELECT name FROM sqlite_master WHERE name = 'sqlite_keep'")).toHaveLength(
-      1,
-    );
-    const { fileName } = make(reopened);
-    reopened.close();
+    writeBackupFile(join(folder, "hostile.pkibak"), {
+      passphrase: PASSPHRASE,
+      derived,
+      createdAt: NOW.toISOString(),
+      schemaVersion: base.schemaVersion,
+      manifest: {
+        ...base,
+        backupId: "hostile",
+        snapshotBytes: statSync(snapshot).size,
+        snapshotSha256: sha(snapshot),
+      },
+      snapshotPath: snapshot,
+      scrypt: FAST,
+    });
+    rmSync(snapshot);
     const empty = emptyInstall();
     prepareCanonicalDb(empty);
     const before = sha(join(root, "empty.sqlite"));
-    expect(stage(fileName, {}, empty)).toEqual({ status: "refused", code: "foreign-schema" });
+    expect(stage("hostile.pkibak", { confirmBackupId: "hostile" }, empty)).toEqual({
+      status: "refused",
+      code: "foreign-schema",
+    });
     expect(sha(join(root, "empty.sqlite"))).toBe(before);
     expect(existsSync(join(data, RESTORE_DIR))).toBe(false);
     empty.close();

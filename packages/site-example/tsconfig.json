@@ -11,6 +11,7 @@
     { "path": "../../backend" },
     { "path": "../connector-example" },
     { "path": "../contracts" },
+    { "path": "../../storage" },
     { "path": "../testkit" }
   ]
 }

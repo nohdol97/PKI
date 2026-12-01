@@ -82,6 +82,11 @@ describe("allowBuilds", () => {
     const keys = read("pnpm-workspace.yaml")
       .split("\n")
       .flatMap((l) => /^ {2}([\w@/.-]+):\s*(true|false)\s*$/.exec(l)?.[1] ?? []);
-    expect(keys.sort()).toEqual(["better-sqlite3", "electron", "onnxruntime-node", "protobufjs"]);
+    expect(keys.sort()).toEqual([
+      "better-sqlite3-multiple-ciphers",
+      "electron",
+      "onnxruntime-node",
+      "protobufjs",
+    ]);
   });
 });

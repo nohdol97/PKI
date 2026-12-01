@@ -1,6 +1,6 @@
 // DBE-C13 (R13): a restore a previous version left pending is migrated to encryption first, then applied. The
 // legacy state is built by hand from plain files, as the previous version left it. The real `bootBackend` on
-// real files. Strict `it.fails` marker (DBE T0 scaffold, ADR 067): DBE-T2 removes it.
+// real files.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -69,36 +69,71 @@ function found(marker: string): number {
   }
 }
 
+/** The previous version's state: a plain canonical file (marker A), a plain staged copy (marker B) carrying the
+ * mark a restore carries, and the marker file saying `staged`. */
+function stagePreviousVersionRestore(): void {
+  seedCanonical(join(data, "pki.sqlite"), MARK_A);
+  const stage = join(root, "stage.sqlite");
+  seedCanonical(stage, MARK_B);
+  const staged = openBetterSqlite3(stage);
+  writeSetting(staged, RESTORE_PENDING_SETTING, JSON.stringify(SUMMARY));
+  staged.close();
+  copyFileSync(stage, join(data, RESTORE_DIR, STAGED_FILE));
+  writePending(data, { state: "staged", ...SUMMARY });
+}
+
+/** A crash image: the canonical file and its rollback journal as they are in the middle of a write that spilled. */
+function leaveHotJournal(): void {
+  const live = join(data, "pki.sqlite");
+  const writer = openBetterSqlite3(live);
+  writer.exec("CREATE TABLE zz (v BLOB)");
+  for (let i = 0; i < 50; i++) writer.run("INSERT INTO zz (v) VALUES (?)", [Buffer.alloc(8000, 1)]);
+  writer.exec("PRAGMA cache_size = 10");
+  writer.exec("BEGIN");
+  writer.exec("UPDATE zz SET v = zeroblob(8000)");
+  copyFileSync(live, join(root, "hot.sqlite"));
+  copyFileSync(`${live}-journal`, join(root, "hot.sqlite-journal"));
+  writer.exec("ROLLBACK");
+  writer.close();
+  copyFileSync(join(root, "hot.sqlite"), live);
+  copyFileSync(join(root, "hot.sqlite-journal"), `${live}-journal`);
+}
+
 describe("start order (DBE-R13)", () => {
-  it.fails(
-    "DBE-C13 a restore left pending by a previous version is migrated, then applied",
-    async () => {
-      // the previous version's state: a plain canonical file (marker A), a plain staged copy (marker B) with the
-      // mark a restore carries, and the marker file saying `staged`
-      seedCanonical(join(data, "pki.sqlite"), MARK_A);
-      const stage = join(root, "stage.sqlite");
-      seedCanonical(stage, MARK_B);
-      const staged = openBetterSqlite3(stage);
-      writeSetting(staged, RESTORE_PENDING_SETTING, JSON.stringify(SUMMARY));
-      staged.close();
-      copyFileSync(stage, join(data, RESTORE_DIR, STAGED_FILE));
-      writePending(data, { state: "staged", ...SUMMARY });
+  it("DBE-C13 a restore left pending by a previous version is migrated, then applied", async () => {
+    stagePreviousVersionRestore();
 
-      const booted = await bootBackend({
-        dataDir: data,
-        token: "m".repeat(43),
-        allowedOrigins: [],
-        secrets: NO_SECRET_STORE,
-        databaseKey: fakeKeySource("missing-then-create"),
-      });
-      await booted.server.close();
-      booted.db.close();
+    const booted = await bootBackend({
+      dataDir: data,
+      token: "m".repeat(43),
+      allowedOrigins: [],
+      secrets: NO_SECRET_STORE,
+      databaseKey: fakeKeySource("missing-then-create"),
+    });
+    await booted.server.close();
+    booted.db.close();
 
-      expect(found(MARK_B)).toBe(1);
-      expect(found(MARK_A)).toBe(0);
-      expect(existsSync(join(data, BEFORE_RESTORE_FILE))).toBe(false);
-      expect(plainHeaderFiles(data)).toEqual([]);
-      expect(canariesLeft(data, [MARK_A, MARK_B])).toEqual([]);
-    },
-  );
+    expect(found(MARK_B)).toBe(1);
+    expect(found(MARK_A)).toBe(0);
+    expect(existsSync(join(data, BEFORE_RESTORE_FILE))).toBe(false);
+    expect(plainHeaderFiles(data)).toEqual([]);
+    expect(canariesLeft(data, [MARK_A, MARK_B])).toEqual([]);
+  });
+
+  it("DBE-C13b a plain file with an unfinished journal and a pending restore: the journal is settled in plain first", async () => {
+    stagePreviousVersionRestore();
+    leaveHotJournal();
+    const booted = await bootBackend({
+      dataDir: data,
+      token: "m".repeat(43),
+      allowedOrigins: [],
+      secrets: NO_SECRET_STORE,
+      databaseKey: fakeKeySource("missing-then-create"),
+    });
+    await booted.server.close();
+    booted.db.close();
+    expect(found(MARK_B)).toBe(1);
+    expect(existsSync(join(data, "pki.sqlite-journal"))).toBe(false);
+    expect(plainHeaderFiles(data)).toEqual([]);
+  });
 });

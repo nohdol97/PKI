@@ -56,6 +56,12 @@ interface Stack {
   requested: string[];
   /** The shell's Electron version; undefined in the browser. */
   electron?: string;
+  /**
+   * The canonical DB's key, for a read after the stack has stopped: the shell's own `db-key.json` opened by the
+   * running app's `safeStorage` (the key exists only as OS-protected ciphertext). Undefined in the browser, whose
+   * dev backend starts plain.
+   */
+  databaseKey?(): Promise<Uint8Array>;
   stop(): Promise<void>;
 }
 
@@ -123,7 +129,17 @@ async function startStack(target: Target, dir: string, chromium: BrowserType): P
         await window.waitForLoadState("domcontentloaded");
         window.on("request", (r) => requested.push(r.url()));
         const electron = await app.evaluate(() => process.versions.electron);
-        return { page: window, requested, electron, stop };
+        const databaseKey = async () => {
+          const sealed = (
+            JSON.parse(readFileSync(join(dataDir, "db-key.json"), "utf8")) as { key: string }
+          ).key;
+          const hex = await app.evaluate(
+            ({ safeStorage }, base64) => safeStorage.decryptString(Buffer.from(base64, "base64")),
+            sealed,
+          );
+          return new Uint8Array(Buffer.from(hex, "hex"));
+        };
+        return { page: window, requested, electron, databaseKey, stop };
       } catch (error) {
         const said = existsSync(guardFile) ? readFileSync(guardFile, "utf8") : "";
         throw new Error(`the shell did not start: ${String(error)}\n${said}`, {
@@ -179,8 +195,8 @@ async function awaitInsight(page: Page) {
 }
 
 /** Counts in the canonical DB, read after the backend has closed it. */
-function countRows(dir: string) {
-  const db = openBetterSqlite3(join(dir, "data", "pki.sqlite"));
+function countRows(dir: string, key: Uint8Array | undefined) {
+  const db = openBetterSqlite3(join(dir, "data", "pki.sqlite"), key ? { key } : {});
   try {
     const one = (sql: string) => Number(db.all(sql)[0]?.n);
     return {
@@ -229,6 +245,7 @@ test("v02-flow.e2e: import → extraction → Insight → evidence, re-import, r
   writeFileSync(file, fixtureSetText("plain"));
   const requested: string[] = [];
 
+  let key: Uint8Array | undefined;
   let stack = await startStack(target, dir, playwright.chromium);
   try {
     await test.step("import the three sources; Home shows the Insight and its evidence", async () => {
@@ -243,9 +260,10 @@ test("v02-flow.e2e: import → extraction → Insight → evidence, re-import, r
     });
   } finally {
     requested.push(...stack.requested);
+    key = await stack.databaseKey?.();
     await stack.stop();
   }
-  const beforeRestart = countRows(dir);
+  const beforeRestart = countRows(dir, key);
 
   stack = await startStack(target, dir, playwright.chromium);
   try {
@@ -257,7 +275,7 @@ test("v02-flow.e2e: import → extraction → Insight → evidence, re-import, r
     requested.push(...stack.requested);
     await stack.stop();
   }
-  const afterRestart = countRows(dir);
+  const afterRestart = countRows(dir, key);
 
   // re-import stored no version and called no Provider; one Insight row throughout
   const want = {

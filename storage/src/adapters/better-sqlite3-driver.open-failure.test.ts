@@ -1,5 +1,5 @@
 // RVS-C5: a connection whose setting step throws is closed before the error leaves `openBetterSqlite3`.
-import Database from "better-sqlite3";
+import Database from "better-sqlite3-multiple-ciphers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openBetterSqlite3 } from "./better-sqlite3-driver.ts";
 

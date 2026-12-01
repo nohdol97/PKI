@@ -1,6 +1,7 @@
-// Backup and restore preparation (H01-R1..R3, R7, R9, R10): a point-in-time copy of the canonical database made
-// by `VACUUM INTO` through the driver, its manifest read from the copy, the encrypted file written beside a
-// `.partial` name, and the staging of a file for the next start (checks first, nothing live touched).
+// Backup and restore preparation (H01-R1..R3, R7, R9, R10; DBE-R14, R15): a point-in-time copy of the canonical
+// database made by the engine's `exportCopy` under a key of this backup (no plain snapshot reaches the disk), its
+// manifest read from the copy, the encrypted file written beside a `.partial` name, and the staging of a file for
+// the next start (checks first, nothing live touched).
 // The swap itself is the backend's (restore-boot.ts), before the database is opened.
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import {
@@ -17,14 +18,14 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { EmbeddingSpace } from "@pki/contracts";
 import {
   BACKUP_EXTENSION,
   BACKUP_FORMAT,
   BackupFileError,
   CHUNK_BYTES,
-  MIN_PASSPHRASE_LENGTH,
+  deriveBackupKey,
   openBackup,
   type OpenedBackup,
   readBackupHeader,
@@ -35,7 +36,13 @@ import { readLedgerSeq } from "./canonical-transaction.ts";
 import { readKey } from "./identity.ts";
 import { migrate, migrations, schemaVersion } from "./migrations.ts";
 import { readChangeSeq } from "./revisions.ts";
-import type { CopyProtection, OpenSqlDriver, SqlDriver, SqlEngine } from "./sql-driver.ts";
+import type {
+  CopyProtection,
+  DatabaseKey,
+  OpenSqlDriver,
+  SqlDriver,
+  SqlEngine,
+} from "./sql-driver.ts";
 
 /** The folder the user chose for backup files (H01-R7). */
 export const BACKUP_FOLDER_SETTING = "backup.folder";
@@ -43,10 +50,12 @@ export const BACKUP_FOLDER_SETTING = "backup.folder";
 export const RESTORE_LAST_SETTING = "restore.last";
 /** In a restored file until its finish commits: "this database is a restore that was not finished" (RLD-R1). */
 export const RESTORE_PENDING_SETTING = "restore.pending";
-/** Plain snapshots live here for the time of one backup; a start removes what a crash left. */
+/** Snapshots (encrypted with the backup's own key) live here for the time of one backup; a start removes what a crash left. */
 export const BACKUP_TMP_DIR = "backup-tmp";
 export const RESTORE_DIR = "restore";
 export const STAGED_FILE = "staged.sqlite";
+/** A format 2 snapshot unpacked as it is (encrypted with the backup's key) while the checks run; never kept. */
+export const UNPACKED_FILE = "unpacked.sqlite";
 export const PENDING_FILE = "pending.json";
 export const BEFORE_RESTORE_FILE = "pki.sqlite.before-restore";
 
@@ -129,14 +138,17 @@ export function installationFingerprint(db: SqlDriver): string | null {
   return key ? createHmac("sha256", key).update("pki-backup-installation-v1").digest("hex") : null;
 }
 
-const quote = (path: string) => `'${path.replaceAll("'", "''")}'`;
-
-/** H01-R1: one point-in-time copy of the live database, outside a transaction. The caller removes it. */
-export function createSnapshot(db: SqlDriver, dataDir: string): string {
+/** H01-R1, DBE-R14: one point-in-time copy of the live database, encrypted with `key`. The caller removes it. */
+export function createSnapshot(
+  engine: SqlEngine,
+  db: SqlDriver,
+  dataDir: string,
+  key: DatabaseKey,
+): string {
   const dir = join(dataDir, BACKUP_TMP_DIR);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const path = join(dir, `${randomUUID()}.sqlite`);
-  db.exec(`VACUUM INTO ${quote(path)}`);
+  engine.exportCopy(db, path, key);
   return path;
 }
 
@@ -196,9 +208,7 @@ function removeStalePartials(folder: string): void {
 
 export interface CreateBackupInput {
   db: SqlDriver;
-  /** DBE-T3 replaces this with the required `engine`. */
-  open?: OpenSqlDriver;
-  engine?: SqlEngine;
+  engine: SqlEngine;
   dataDir: string;
   folder: string;
   passphrase: string;
@@ -211,18 +221,18 @@ export interface CreateBackupInput {
 }
 
 /**
- * H01-R1, R3, R4, R7: snapshot, manifest from the snapshot, encrypt to `<name>.partial`, fsync, rename. The
- * plaintext snapshot is removed whether it worked or not; a name that exists is not overwritten.
+ * H01-R1, R3, R4, R7, DBE-R14: snapshot (encrypted with a key of this backup), manifest from the snapshot, chunks
+ * to `<name>.partial`, fsync, rename. The snapshot is removed whether it worked or not; a name that exists is not
+ * overwritten.
  */
 export function createBackup(input: CreateBackupInput): {
   fileName: string;
   manifest: BackupManifest;
 } {
-  if (input.engine || !input.open) throw new Error("not implemented: DBE-T3");
-  if (input.passphrase.length < MIN_PASSPHRASE_LENGTH) throw new BackupFileError("weak-passphrase");
-  const snapshot = createSnapshot(input.db, input.dataDir);
+  const derived = deriveBackupKey(input.passphrase, input.scrypt);
+  const snapshot = createSnapshot(input.engine, input.db, input.dataDir, derived.snapshotKey);
   try {
-    const copy = input.open(snapshot);
+    const copy = input.engine.open(snapshot, { key: derived.snapshotKey });
     let facts: SnapshotFacts;
     let installation: string | null;
     try {
@@ -256,6 +266,7 @@ export function createBackup(input: CreateBackupInput): {
         schemaVersion: manifest.schemaVersion,
         manifest,
         snapshotPath: snapshot,
+        derived,
         ...(input.scrypt && { scrypt: input.scrypt }),
         ...(input.chunkBytes && { chunkBytes: input.chunkBytes }),
       });
@@ -267,7 +278,7 @@ export function createBackup(input: CreateBackupInput): {
     syncPath(input.folder);
     return { fileName, manifest };
   } finally {
-    rmSync(snapshot, { force: true });
+    for (const suffix of ["", "-journal"]) rmSync(snapshot + suffix, { force: true });
   }
 }
 
@@ -394,11 +405,9 @@ export type StageResult =
 export interface StageInput {
   /** The live database: read for the installation check, never written. */
   db: SqlDriver;
-  /** DBE-T3 replaces this with the required `engine`. */
-  open?: OpenSqlDriver;
-  engine?: SqlEngine;
-  /** What `staged.sqlite` is made with (DBE-R15); DBE-T3 makes it required. */
-  key?: CopyProtection;
+  engine: SqlEngine;
+  /** What `staged.sqlite` is made with (DBE-R15): the local key, or `"plaintext"` for a start that has none. */
+  key: CopyProtection;
   dataDir: string;
   file: string;
   passphrase: string;
@@ -468,9 +477,7 @@ const refused = (code: RestoreRefusal): StageResult => ({ status: "refused", cod
  * `restore/` and answers its code; the live database is only read.
  */
 export function stageRestore(input: StageInput): StageResult {
-  if (input.engine || !input.open) throw new Error("not implemented: DBE-T3");
   const { dataDir } = input;
-  const open = input.open;
   let existing: RestoreMarker | undefined;
   try {
     existing = readPending(dataDir);
@@ -505,7 +512,7 @@ export function stageRestore(input: StageInput): StageResult {
       counts: manifest.counts,
       embeddingSpace: manifest.embeddingSpace ?? null,
     };
-    const verdict = checkAndLift(input, open, opened, manifest, stagedPath, summary);
+    const verdict = checkAndLift(input, opened, manifest, stagedPath, summary);
     if (verdict) {
       removeRestoreArtifacts(dataDir);
       return refused(verdict);
@@ -546,26 +553,47 @@ function keepLocalSettings(live: SqlDriver, staged: SqlDriver, summary: RestoreS
   });
 }
 
-/** The checks of R9 in order on the unpacked file; the code of the first that fails, or undefined. */
+/**
+ * The snapshot of a backup as an open database: a format 1 snapshot (plain) from memory, a format 2 snapshot
+ * unpacked beside the staged file under the backup's own key (DBE-R15, D11). `undefined`: the bytes did not
+ * check out. The unpacked file is the caller's to remove (`restore/` goes with every refusal).
+ */
+function unpack(
+  engine: SqlEngine,
+  opened: OpenedBackup,
+  manifest: BackupManifest,
+  unpackedPath: string,
+): SqlDriver | undefined {
+  const intact = (done: { bytes: number; sha256: string }) =>
+    done.bytes === manifest.snapshotBytes && done.sha256 === manifest.snapshotSha256;
+  try {
+    if (opened.snapshotKey === undefined) {
+      const done = opened.extractBytes();
+      return intact(done) ? engine.openBytes(done.data) : undefined;
+    }
+    return intact(opened.extract(unpackedPath))
+      ? engine.open(unpackedPath, { key: opened.snapshotKey })
+      : undefined;
+  } catch (error) {
+    if (error instanceof BackupFileError) throw error; // a chunk that does not authenticate is the caller's `damaged`
+    return undefined;
+  }
+}
+
+/**
+ * The checks of R9 in order on the unpacked snapshot, then the staged file made from it with the local key
+ * (DBE-R15); the code of the first check that fails, or undefined.
+ */
 function checkAndLift(
   input: StageInput,
-  open: OpenSqlDriver,
   opened: OpenedBackup,
   manifest: BackupManifest,
   stagedPath: string,
   summary: RestoreSummary,
 ): RestoreRefusal | undefined {
   // ① every chunk's authentication, the byte count and the SHA-256
-  const done = opened.extract(stagedPath);
-  if (done.bytes !== manifest.snapshotBytes || done.sha256 !== manifest.snapshotSha256) {
-    return "damaged";
-  }
-  let staged: SqlDriver;
-  try {
-    staged = open(stagedPath);
-  } catch {
-    return "damaged";
-  }
+  const staged = unpack(input.engine, opened, manifest, join(dirname(stagedPath), UNPACKED_FILE));
+  if (!staged) return "damaged";
   try {
     // ② the file is a database that holds together
     const integrity = staged.all("PRAGMA integrity_check");
@@ -593,14 +621,18 @@ function checkAndLift(
     }
     // ⑥ the staged file holds the schema this build makes and nothing else: a trigger, view or changed table
     // a snapshot carries would run in the live database (it could undo the finish's clearing, or swallow deletes)
-    const expected = reference(open);
+    const expected = reference(input.engine.open);
     const found = schemaLines(staged);
     if (found.length !== expected.length || found.some((line, i) => line !== expected[i])) {
       return "foreign-schema";
     }
     keepLocalSettings(input.db, staged, summary);
+    input.engine.exportCopy(staged, stagedPath, input.key);
     return undefined;
   } finally {
     staged.close();
+    for (const suffix of ["", "-journal"]) {
+      rmSync(join(dirname(stagedPath), UNPACKED_FILE) + suffix, { force: true });
+    }
   }
 }

@@ -3,7 +3,7 @@
 // start posts the one fixed reason and prints the codes and counts, never what the registration wrote.
 // The entry files here are written to a temporary folder and import the shell module by its path.
 import { routes } from "@pki/contracts";
-import { send } from "@pki/testkit";
+import { answerDatabaseKey, send } from "@pki/testkit";
 import { fork } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -49,6 +49,7 @@ function start(file: string) {
   const messages: unknown[] = [];
   const ready = new Promise<void>((resolve) =>
     proc.on("message", (m) => {
+      if (answerDatabaseKey(proc, m)) return;
       messages.push(m);
       resolve();
     }),

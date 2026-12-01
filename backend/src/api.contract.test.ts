@@ -22,7 +22,7 @@ import {
   userDecisions,
 } from "@pki/storage";
 import { statSync } from "node:fs";
-import { openBetterSqlite3 } from "@pki/storage/adapters";
+import { betterSqlite3Engine, openBetterSqlite3 } from "@pki/storage/adapters";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -353,7 +353,8 @@ describe.each(engines)("with %s", (_name, engine, proposed) => {
       backup: createBackupApi({
         db,
         dataDir: "/synthetic/data",
-        open: openBetterSqlite3,
+        engine: betterSqlite3Engine,
+        key: "plaintext",
         vectorIndex: adapters.vectorIndex,
         tickets: localFiles.tickets,
         buildKind: "test",

@@ -625,7 +625,11 @@ function Activity({ api }: { api: ApiClient }) {
   );
 }
 
-const ENCRYPTION_LABEL = { "not-applied": "적용 안 됨", unknown: "확인할 수 없음" } as const;
+const ENCRYPTION_LABEL = {
+  applied: "적용됨",
+  "not-applied": "적용 안 됨",
+  unknown: "확인할 수 없음",
+} as const;
 
 function Settings({ api }: { api: ApiClient }) {
   const { data, error, reload } = useRoute(api, "settings");

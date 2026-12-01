@@ -38,7 +38,7 @@ import {
   type BackupManifest,
   type SqlDriver,
 } from "@pki/storage";
-import { openBetterSqlite3 } from "@pki/storage/adapters";
+import { betterSqlite3Engine, openBetterSqlite3 } from "@pki/storage/adapters";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CANONICAL_DB_FILE, openCanonicalDb } from "./composition.ts";
 import {
@@ -106,7 +106,7 @@ function stagedFolder(withFolder = false): void {
   }
   const { fileName } = createBackup({
     db,
-    open: openBetterSqlite3,
+    engine: betterSqlite3Engine,
     dataDir: data,
     folder,
     passphrase: PASSPHRASE,
@@ -120,7 +120,8 @@ function stagedFolder(withFolder = false): void {
   const manifest = openManifest(file, PASSPHRASE).manifest as BackupManifest;
   const staged = stageRestore({
     db,
-    open: openBetterSqlite3,
+    engine: betterSqlite3Engine,
+    key: "plaintext",
     dataDir: data,
     file,
     passphrase: PASSPHRASE,
@@ -379,7 +380,10 @@ describe("restore.marker states that cannot be trusted (H01-R11, M2)", () => {
     writeFileSync(before(), "not a database");
     const hash = sha(live());
     expect(() =>
-      rollbackRestore({ dataDir: data, applied: true, finished: false }, "start-failed"),
+      rollbackRestore(
+        { dataDir: data, open: openBetterSqlite3, applied: true, finished: false },
+        "start-failed",
+      ),
     ).toThrow(RestoreStateError);
     expect(sha(live())).toBe(hash);
   });

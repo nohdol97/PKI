@@ -1,17 +1,18 @@
 // I07-C11 ④⑤⑥ `site.example-scopes` (I07-R1, R5, R10): the example registration carries its scopes file
 // from the registration to the canonical database. A sync-free path: the example's own shell entry is started
 // as a fork's is, the example's instance named in its scopes file imports one record, and the stored
-// `configured_scope` is the file's value (sorted, no duplicates). The database is opened read-only after the
-// app stopped. The registration's source line that imports the file keeps `with { type: "json" }`: without it
-// Node's source run fails while the type check and vitest pass, so the text is what holds it.
+// `configured_scope` is the file's value (sorted, no duplicates). The database (encrypted with the key the test
+// answered the shell's request with) is opened read-only after the app stopped. The registration's source
+// line that imports the file keeps `with { type: "json" }`: without it Node's source run fails while the type
+// check and vitest pass, so the text is what holds it.
 import { checkSiteRegistration } from "@pki/backend";
 import { routes } from "@pki/contracts";
-import { send } from "@pki/testkit";
+import { openBetterSqlite3 } from "@pki/storage/adapters";
+import { answerDatabaseKey, SHELL_DATABASE_KEY, send } from "@pki/testkit";
 import { fork } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import scopesFile from "../config/connector-scopes.json" with { type: "json" };
@@ -45,6 +46,7 @@ describe("site.example-scopes", () => {
       const exited = new Promise<number | null>((resolve) => proc.once("exit", resolve));
       const port = await new Promise<number>((resolve, reject) => {
         proc.on("message", (m: { type?: string; port?: number }) => {
+          if (answerDatabaseKey(proc, m)) return;
           if (m.type === "ready" && m.port) resolve(m.port);
           if (m.type === "failed") reject(new Error("the example failed to start"));
         });
@@ -67,11 +69,15 @@ describe("site.example-scopes", () => {
     } finally {
       proc.kill("SIGKILL");
     }
-    const db = new DatabaseSync(join(dir, "data", "pki.sqlite"), { readOnly: true });
+    // the backend's database is encrypted with the key the test answered the shell's request with (DBE)
+    const db = openBetterSqlite3(join(dir, "data", "pki.sqlite"), {
+      key: SHELL_DATABASE_KEY,
+      readonly: true,
+    });
     try {
-      const row = db
-        .prepare("SELECT configured_scope FROM connector_instances WHERE id = ?")
-        .get(INSTANCE) as { configured_scope: string | null } | undefined;
+      const row = db.all("SELECT configured_scope FROM connector_instances WHERE id = ?", [
+        INSTANCE,
+      ])[0] as { configured_scope: string | null } | undefined;
       const expected = [...new Set((scopesFile as Record<string, string[]>)[INSTANCE])].sort();
       expect(row?.configured_scope).toBe(JSON.stringify(expected));
     } finally {

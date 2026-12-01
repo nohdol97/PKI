@@ -4,14 +4,17 @@
 // channel, never in argv or the environment; the port the server bound goes back the same way. Under
 // Node's fork (tests) the IPC channel carries the same messages. Secrets come the same way:
 // a Provider asks just before a call (`secret-request`) and the shell answers
-// (`secret`); nothing of them is kept here.
+// (`secret`); nothing of them is kept here. The database key comes the same way, asked once at
+// the start (`db-key-request`, answered by `db-key`).
 // `--origin` is the screens' origin (app://pki); a source run also takes `--data-dir`
 // and `--fixtures` as in dev.ts, the production build neither (shell-options.ts).
 import { startFailureLine, startFailureReport } from "./start-failure.ts";
+import { BUILD_KIND } from "@pki/providers";
 import { dataDirectory } from "@pki/storage";
 import type { LLMProvider, LoginSettings } from "@pki/contracts";
 import { bootBackend, closeProviders } from "./boot.ts";
 import { electronHostChannel } from "./normalizer-host-electron.ts";
+import { channelDatabaseKey } from "./database-key-source.ts";
 import { channelSecrets } from "./secret-sources.ts";
 import { locationTicket, type ApprovalTickets } from "./local-locations.ts";
 import { loginAnswer, loginRequest } from "./login-request.ts";
@@ -70,6 +73,8 @@ export async function runShell(site: SiteRegistration): Promise<void> {
 
   const channel = parentChannel(() => void stop());
   const secrets = channelSecrets((message) => channel.post(message));
+  // the database key: asked of the shell at the start (`db-key-request`), answered by `db-key` (DBE-R4)
+  const databaseKey = channelDatabaseKey((message) => channel.post(message));
   // the shell starts the normalizer host for this backend when asked (I02B-R22, adapter ⓑ)
   const normalizerHosts = electronHostChannel((message) => channel.post(message));
   let running:
@@ -101,6 +106,8 @@ export async function runShell(site: SiteRegistration): Promise<void> {
       token,
       allowedOrigins: options.origins,
       secrets: secrets.source,
+      // only a production build asks the shell: a development or test build has none to answer and starts plain (DBE-D6)
+      databaseKey: BUILD_KIND === "production" ? databaseKey.source : undefined,
       scopePolicy: options.scopePolicy,
       // the normalizer host is started by the shell for a utility process (I02B-R22, adapter ⓑ)
       // and the shell's user-data folder is no place for a location (I02B-R48)
@@ -156,6 +163,7 @@ export async function runShell(site: SiteRegistration): Promise<void> {
 
   channel.onMessage((data, ports) => {
     if (secrets.deliver(data)) return;
+    if (databaseKey.deliver(data)) return;
     if (normalizerHosts.deliver(data, ports)) return;
     // a path the user picked, under a ticket the shell made; dropped while no backend runs (I02B-R37)
     const picked = locationTicket(data);

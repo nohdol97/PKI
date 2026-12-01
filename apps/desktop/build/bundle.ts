@@ -18,7 +18,10 @@ import { join, relative, resolve, sep } from "node:path";
 export const REPO_ROOT = resolve(import.meta.dirname, "../../..");
 
 /** Loaded at run time from the app folder's node_modules (runtime-packages.ts): native code. */
-export const EXTERNAL_PACKAGES = ["better-sqlite3", "@huggingface/transformers"] as const;
+export const EXTERNAL_PACKAGES = [
+  "better-sqlite3-multiple-ciphers",
+  "@huggingface/transformers",
+] as const;
 
 /** Source-run module → the module bundled in its place (repository paths). */
 export const REPLACEMENTS: Readonly<Record<string, string>> = {

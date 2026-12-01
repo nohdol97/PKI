@@ -1,5 +1,5 @@
 // DBE-C9..C12 (R10..R12): one plain database file becomes an encrypted one through a work file and one rename.
-// Real files, the real driver adapter. Strict `it.fails` markers (DBE T0 scaffold, ADR 067): DBE-T2 removes them.
+// Real files, the real driver adapter.
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -42,38 +42,32 @@ function found(file: string, marker: string): number {
 }
 
 describe("encryptPlaintextFile (DBE-R10..R12)", () => {
-  it.fails(
-    "DBE-C9 a plaintext database becomes an encrypted one that still finds its documents",
-    () => {
-      seedCanonical(path, MARK_A);
-      expect(canariesLeft(dir, [MARK_A])).toEqual([MARK_A]); // the precondition: the marker is on disk in plain
-      expect(migrate()).toBe("encrypted");
-      expect(classifyDatabaseFile(path)).toBe("encrypted");
-      expect(found(path, MARK_A)).toBe(1);
-      expect(existsSync(`${path}${ENCRYPTING_SUFFIX}`)).toBe(false);
-      expect(canariesLeft(dir, [MARK_A])).toEqual([]);
-      expect(migrate()).toBe("already");
-    },
-  );
+  it("DBE-C9 a plaintext database becomes an encrypted one that still finds its documents", () => {
+    seedCanonical(path, MARK_A);
+    expect(canariesLeft(dir, [MARK_A])).toEqual([MARK_A]); // the precondition: the marker is on disk in plain
+    expect(migrate()).toBe("encrypted");
+    expect(classifyDatabaseFile(path)).toBe("encrypted");
+    expect(found(path, MARK_A)).toBe(1);
+    expect(existsSync(`${path}${ENCRYPTING_SUFFIX}`)).toBe(false);
+    expect(canariesLeft(dir, [MARK_A])).toEqual([]);
+    expect(migrate()).toBe("already");
+  });
 
-  it.fails(
-    "DBE-C10 a start cut off before the swap leaves the original and the next one finishes",
-    () => {
-      seedCanonical(path, MARK_A);
-      const original = sha(path);
-      for (const step of ["copied", "verified"] as const) {
-        expect(() => migrate({ crashAfter: step })).toThrow(MigrationCrash);
-        expect(sha(path)).toBe(original);
-        for (const work of [`${path}${ENCRYPTING_SUFFIX}`, `${path}${ENCRYPTING_SUFFIX}-journal`]) {
-          if (existsSync(work)) expect(readFileSync(work).includes(MARK_A), work).toBe(false);
-        }
+  it("DBE-C10 a start cut off before the swap leaves the original and the next one finishes", () => {
+    seedCanonical(path, MARK_A);
+    const original = sha(path);
+    for (const step of ["copied", "verified"] as const) {
+      expect(() => migrate({ crashAfter: step })).toThrow(MigrationCrash);
+      expect(sha(path)).toBe(original);
+      for (const work of [`${path}${ENCRYPTING_SUFFIX}`, `${path}${ENCRYPTING_SUFFIX}-journal`]) {
+        if (existsSync(work)) expect(readFileSync(work).includes(MARK_A), work).toBe(false);
       }
-      expect(migrate()).toBe("encrypted");
-      expect(found(path, MARK_A)).toBe(1);
-    },
-  );
+    }
+    expect(migrate()).toBe("encrypted");
+    expect(found(path, MARK_A)).toBe(1);
+  });
 
-  it.fails("DBE-C11 a copy that differs is discarded and the original kept", () => {
+  it("DBE-C11 a copy that differs is discarded and the original kept", () => {
     seedCanonical(path, MARK_A);
     const original = sha(path);
     const lossy = spyEngine(betterSqlite3Engine, (copy) => {
@@ -96,7 +90,7 @@ describe("encryptPlaintextFile (DBE-R10..R12)", () => {
     expect(existsSync(`${path}${ENCRYPTING_SUFFIX}`)).toBe(false);
   });
 
-  it.fails("DBE-C12 a hot journal is rolled back in plaintext before the copy", () => {
+  it("DBE-C12 a hot journal is rolled back in plaintext before the copy", () => {
     // a crash image: the file and its rollback journal as they are in the middle of a write that spilled
     const writer = openBetterSqlite3(path);
     writer.exec("CREATE TABLE zz (v BLOB)");

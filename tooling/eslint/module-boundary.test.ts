@@ -54,6 +54,14 @@ describe("repository lint config enforces module-boundary", () => {
     expect(messages).toHaveLength(1);
   });
 
+  it("lets storage/src/database-key.ts alone bind a key onto an opener (DBE-D2)", async () => {
+    const code =
+      'import type { OpenSqlDriver } from "./sql-driver.ts";\n' +
+      "export const withKey = (open: OpenSqlDriver): OpenSqlDriver => (path, options) => open(path, options);\n";
+    expect(await lintWithRepoConfig(code, "storage/src/database-key.ts")).toHaveLength(0);
+    expect(await lintWithRepoConfig(code, "storage/src/other-wrapper.ts")).toHaveLength(1);
+  });
+
   it("fails when a public entry re-exports an adapter implementation", async () => {
     const messages = await lintWithRepoConfig(
       'export { EmptyVectorIndex } from "./adapters/empty-vector-index.ts";\n',

@@ -21,7 +21,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { openBetterSqlite3 } from "@pki/storage/adapters";
+import { answerDatabaseKey, SHELL_DATABASE_KEY } from "@pki/testkit";
 import { APP_DIR } from "../build/paths.ts";
 import { ELECTRON } from "../e2e/launch.ts";
 
@@ -84,6 +85,8 @@ test("the built backend does not read a scopes file from the old module-relative
   try {
     const port = await new Promise<number>((resolvePort, reject) => {
       child.on("message", (m: { type?: string; port?: number }) => {
+        // the shell's part: the production backend asks for its database key before it starts (DBE-R4)
+        if (answerDatabaseKey(child, m)) return;
         if (m.type === "ready" && m.port) resolvePort(m.port);
         if (m.type === "failed") reject(new Error("backend failed"));
       });
@@ -118,9 +121,13 @@ test("the built backend does not read a scopes file from the old module-relative
   // the start's log names one state of the bundled value and nothing of the decoys
   expect(stderr).toMatch(/"event":"connector-scopes-(absent|invalid|empty|bound)"/);
   expect(stderr).not.toContain(MARKER);
-  const db = new DatabaseSync(join(dataDir, "pki.sqlite"), { readOnly: true });
+  // the database is encrypted with the key this test answered the backend with
+  const db = openBetterSqlite3(join(dataDir, "pki.sqlite"), {
+    key: SHELL_DATABASE_KEY,
+    readonly: true,
+  });
   try {
-    const rows = db.prepare("SELECT id, configured_scope FROM connector_instances").all() as {
+    const rows = db.all("SELECT id, configured_scope FROM connector_instances") as {
       id: string;
       configured_scope: string | null;
     }[];

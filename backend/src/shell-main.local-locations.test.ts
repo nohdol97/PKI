@@ -3,7 +3,7 @@
 // is refused there, one outside it is approved, and a typed path stays refused (a source-run shell is a
 // production build kind: only the development entry, dev.ts, takes a typed path).
 import { routes } from "@pki/contracts";
-import { send } from "@pki/testkit";
+import { answerDatabaseKey, send } from "@pki/testkit";
 import { fork } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,6 +33,7 @@ describe("the shell's location tickets", () => {
     const exited = new Promise<number | null>((resolve) => proc.once("exit", resolve));
     const ready = new Promise<number>((resolve) =>
       proc.on("message", (m) => {
+        if (answerDatabaseKey(proc, m)) return;
         const message = m as { type: string; port?: number };
         if (message.type === "ready" && message.port) resolve(message.port);
       }),

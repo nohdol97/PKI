@@ -17,7 +17,7 @@
 // Playwright cannot drive it, since it refuses the debugging switches Playwright needs.
 import { expect, test } from "@playwright/test";
 import { resolveDataDirectory } from "@pki/storage";
-import { installFakeCli, send, type FakeCli } from "@pki/testkit";
+import { answerDatabaseKey, installFakeCli, send, type FakeCli } from "@pki/testkit";
 import { fork, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -77,6 +77,8 @@ function startBackend(args: string[], env: Record<string, string>) {
 function ready(child: ChildProcess, token: string): Promise<number> {
   return new Promise((resolvePort, reject) => {
     child.on("message", (m: { type?: string; port?: number }) => {
+      // the shell's part: the production backend asks for its database key before it starts (DBE-R4)
+      if (answerDatabaseKey(child, m)) return;
       if (m.type === "ready" && m.port) resolvePort(m.port);
       if (m.type === "failed") reject(new Error("backend failed"));
     });

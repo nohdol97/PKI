@@ -1,32 +1,44 @@
 // What Settings shows about the canonical file's encryption (V01-R13, ADR 0010),
 // read from the file rather than assumed: a plain SQLite database begins with the
-// 16-byte header "SQLite format 3\0"; an encrypted one does not. Without that
-// header (or without a file) nothing is claimed either way.
-import { closeSync, openSync, readSync } from "node:fs";
+// 16-byte header "SQLite format 3\0"; an encrypted one does not. "applied" is claimed only
+// for a file without that header that this start opened with a key (DBE-R8); without
+// the header and without a key (or without a file) nothing is claimed either way.
+import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 
 const PLAIN_HEADER = Buffer.from("SQLite format 3\0", "latin1");
 
-export function databaseEncryption(file: string | undefined): "not-applied" | "unknown" {
+export function databaseEncryption(
+  file: string | undefined,
+  keyed = false,
+): "applied" | "not-applied" | "unknown" {
   if (file === undefined) return "unknown";
-  let fd: number;
+  let kind: DatabaseFileKind;
   try {
-    fd = openSync(file, "r");
+    kind = classifyDatabaseFile(file);
   } catch {
     return "unknown";
+  }
+  if (kind === "plaintext") return "not-applied";
+  return kind === "encrypted" && keyed ? "applied" : "unknown";
+}
+
+/** `absent`: no file or a zero-byte one. Any other file without the plain header is `encrypted` (DBE-A5: closed side). */
+export type DatabaseFileKind = "absent" | "plaintext" | "encrypted";
+
+export function classifyDatabaseFile(path: string): DatabaseFileKind {
+  let fd: number;
+  try {
+    fd = openSync(path, "r");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "absent";
+    throw error;
   }
   try {
     const head = Buffer.alloc(PLAIN_HEADER.length);
     const read = readSync(fd, head, 0, head.length, 0);
-    return read === head.length && head.equals(PLAIN_HEADER) ? "not-applied" : "unknown";
+    if (fstatSync(fd).size === 0) return "absent";
+    return read === head.length && head.equals(PLAIN_HEADER) ? "plaintext" : "encrypted";
   } finally {
     closeSync(fd);
   }
-}
-
-/** `absent`: no file or a zero-byte one. */
-export type DatabaseFileKind = "absent" | "plaintext" | "encrypted";
-
-export function classifyDatabaseFile(path: string): DatabaseFileKind;
-export function classifyDatabaseFile(): DatabaseFileKind {
-  throw new Error("not implemented: DBE-T1");
 }

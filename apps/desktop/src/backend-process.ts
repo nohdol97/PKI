@@ -9,6 +9,8 @@ import {
   LoginSettingsSchema,
   SecretNameSchema,
   SecretValueSchema,
+  type DatabaseKeyRead,
+  type DatabaseKeySource,
   type LoginSettings,
   type SecretRead,
 } from "@pki/contracts";
@@ -71,7 +73,12 @@ export type StartFailureReason =
   | "restore-before-orphaned"
   | "restore-live-missing"
   | "restore-state-inconsistent"
-  | "restore-previous-unverified";
+  | "restore-previous-unverified"
+  | "db-key-missing"
+  | "db-key-unavailable"
+  | "db-key-wrong"
+  | "db-unreadable"
+  | "db-migration-failed";
 
 /** A start the backend refused; `reason` is a fixed class it reported (I04-R7), never its message. */
 export class BackendStartError extends Error {
@@ -111,6 +118,11 @@ const FromBackend = z.discriminatedUnion("type", [
         "restore-live-missing",
         "restore-state-inconsistent",
         "restore-previous-unverified",
+        "db-key-missing",
+        "db-key-unavailable",
+        "db-key-wrong",
+        "db-unreadable",
+        "db-migration-failed",
       ])
       .optional(),
     line: z.int().positive().optional(),
@@ -134,6 +146,12 @@ const FromBackend = z.discriminatedUnion("type", [
         ? Object.keys(settingsOf(message)).length === 0
         : LoginSettingsSchema.safeParse(settingsOf(message)).success,
     ),
+  // the backend's request for the database key (DBE-R4): read it, or create it (only for a profile without encrypted data)
+  z.strictObject({
+    type: z.literal("db-key-request"),
+    id: z.int().positive(),
+    mode: z.enum(["read", "create"]),
+  }),
   // a "write" carries the value (a Connector's rotated session value, I06S-R8); no other mode does
   z
     .strictObject({
@@ -145,6 +163,22 @@ const FromBackend = z.discriminatedUnion("type", [
     })
     .refine((request) => (request.mode === "write") === (request.value !== undefined)),
 ]);
+
+/** The answer to a key request: the state, and for `present` the key as base64 (the channel carries JSON). */
+async function answerDatabaseKey(
+  source: DatabaseKeySource | undefined,
+  mode: "read" | "create",
+): Promise<{ state: DatabaseKeyRead["state"]; key?: string }> {
+  if (!source) return { state: "unavailable" };
+  try {
+    const answer = await (mode === "create" ? source.create() : source.read());
+    return answer.state === "present"
+      ? { state: "present", key: Buffer.from(answer.key).toString("base64") }
+      : { state: answer.state };
+  } catch {
+    return { state: "unavailable" };
+  }
+}
 
 type SecretStoreView = Pick<SecretStore, "read" | "has" | "set" | "deleteOthers" | "available">;
 
@@ -221,6 +255,8 @@ export interface BackendOptions {
    * request gets the state alone, never the value.
    */
   secrets?: SecretStoreView | undefined;
+  /** Answers the backend's database key requests (DBE-R4); without it every answer is "unavailable". */
+  databaseKey?: DatabaseKeySource | undefined;
   /**
    * Answers the backend's requests to start and end its normalizer host (I02B-R22, adapter ⓑ). Given
    * the backend's channel when it is forked; stopped when the backend exits. Without it the requests
@@ -326,6 +362,14 @@ export async function startBackendProcess(options: BackendOptions): Promise<Back
         void answerSecret(options.secrets, name, mode, value).then((answer) => {
           // the backend may have exited meanwhile; nothing to answer then
           if (!ended) child.postMessage({ type: "secret", id, ...answer });
+        });
+        return;
+      }
+      if (message.data.type === "db-key-request") {
+        const { id, mode } = message.data;
+        void answerDatabaseKey(options.databaseKey, mode).then((answer) => {
+          // the backend may have exited meanwhile; nothing to answer then
+          if (!ended) child.postMessage({ type: "db-key", id, ...answer });
         });
         return;
       }

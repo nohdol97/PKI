@@ -89,6 +89,13 @@ const COMPOSITION_POINTS = [
 ];
 
 /**
+ * The one file that may build an opener outside src/adapters/ (DBE-D2): `withDatabaseKey` only binds a key
+ * onto the opener it is given and delegates every open to it, so it holds no driver of its own. By name,
+ * like the delegating wrapper the header lists as accepted.
+ */
+const KEY_BINDING = { pkg: "@pki/storage", file: "src/database-key.ts" };
+
+/**
  * The one cross-package relative import a file may make (I05-R4, I07-R16): an entry allows the file `file` of
  * the package `pkg` (at `dir` when given, like a composition point) to import the file
  * `resolve(<pkg root>, target)` by a static `import` declaration with a relative specifier and no other way. All of them must hold:
@@ -536,7 +543,7 @@ const moduleBoundary = {
     const names = new Set(ADAPTER_INTERFACES);
     /** @param {any} node @param {string | undefined} name */
     function implementation(node, name) {
-      if (name && !mayReachAdapters) {
+      if (name && !mayReachAdapters && !isFileOf(KEY_BINDING)) {
         context.report({ node, messageId: "adapterOutsideAdapters", data: { name } });
       }
     }

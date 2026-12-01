@@ -380,12 +380,13 @@ export const ActivityPageResponseSchema = ActivityResponseSchema.extend({
 
 /**
  * `databaseEncryption` is what the canonical file is, read from the file itself
- * (ADR 0010): "not-applied" for a plain SQLite file, "unknown" when it cannot tell.
+ * (ADR 0010): "applied" for an encrypted one that this start opened with its key (DBE-R8),
+ * "not-applied" for a plain SQLite file, "unknown" when it cannot tell.
  */
 export const SettingsResponseSchema = z.object({
   dataDirectory: z.string(),
   schemaVersion: z.int().nonnegative(),
-  databaseEncryption: z.enum(["not-applied", "unknown"]),
+  databaseEncryption: z.enum(["applied", "not-applied", "unknown"]),
   /**
    * The OpenAI-compatible endpoint and model (site-setup S05); null until set.
    * `keyName` is where the key for this endpoint's `host` is stored (keys are bound

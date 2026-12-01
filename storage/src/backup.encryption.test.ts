@@ -8,7 +8,6 @@
 //   source (connector "c1", namespace "n", externalId "a", title "Fixture") whose body is
 //   "synthetic zqdbealpha7f3a body". Synthetic data only.
 //
-// Strict `it.fails` markers (DBE T0 scaffold, ADR 067): DBE-T3 removes them.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -70,39 +69,36 @@ function found(file: string, key: DatabaseKey, marker: string): number {
 }
 
 describe("backup and restore on keyed profiles (DBE-R14..R17)", () => {
-  it.fails(
-    "DBE-C14 a format 1 backup restores onto a keyed profile without plaintext on disk",
-    () => {
-      emptyCanonical(join(data, "pki.sqlite"), KEY_B);
-      const live = openBetterSqlite3(join(data, "pki.sqlite"), { key: KEY_B });
-      const scans: { plain: string[]; markers: string[] }[] = [];
-      const engine = spyEngine(betterSqlite3Engine, () =>
-        scans.push({ plain: plainHeaderFiles(data), markers: canariesLeft(data, [MARK_A]) }),
-      );
-      try {
-        const result = stageRestore({
-          db: live,
-          engine,
-          key: KEY_B,
-          dataDir: data,
-          file: FIXTURE,
-          passphrase: FIXTURE_PASSPHRASE,
-          confirmBackupId: readBackupManifest(FIXTURE, FIXTURE_PASSPHRASE).backupId,
-          now: NOW,
-        });
-        expect(result.status).toBe("staged");
-      } finally {
-        live.close();
-      }
-      expect(found(stagedFile(data), KEY_B, MARK_A)).toBe(1);
-      expect(scans.length).toBeGreaterThan(0);
-      for (const scan of scans) expect(scan).toEqual({ plain: [], markers: [] });
-      expect(plainHeaderFiles(data)).toEqual([]);
-      expect(canariesLeft(data, [MARK_A])).toEqual([]);
-    },
-  );
+  it("DBE-C14 a format 1 backup restores onto a keyed profile without plaintext on disk", () => {
+    emptyCanonical(join(data, "pki.sqlite"), KEY_B);
+    const live = openBetterSqlite3(join(data, "pki.sqlite"), { key: KEY_B });
+    const scans: { plain: string[]; markers: string[] }[] = [];
+    const engine = spyEngine(betterSqlite3Engine, () =>
+      scans.push({ plain: plainHeaderFiles(data), markers: canariesLeft(data, [MARK_A]) }),
+    );
+    try {
+      const result = stageRestore({
+        db: live,
+        engine,
+        key: KEY_B,
+        dataDir: data,
+        file: FIXTURE,
+        passphrase: FIXTURE_PASSPHRASE,
+        confirmBackupId: readBackupManifest(FIXTURE, FIXTURE_PASSPHRASE).backupId,
+        now: NOW,
+      });
+      expect(result.status).toBe("staged");
+    } finally {
+      live.close();
+    }
+    expect(found(stagedFile(data), KEY_B, MARK_A)).toBe(1);
+    expect(scans.length).toBeGreaterThan(0);
+    for (const scan of scans) expect(scan).toEqual({ plain: [], markers: [] });
+    expect(plainHeaderFiles(data)).toEqual([]);
+    expect(canariesLeft(data, [MARK_A])).toEqual([]);
+  });
 
-  it.fails("DBE-C15 a new backup restores onto another profile with the passphrase alone", () => {
+  it("DBE-C15 a new backup restores onto another profile with the passphrase alone", () => {
     const dataB = join(root, "data-b");
     mkdirSync(dataB);
     seedCanonical(join(data, "pki.sqlite"), MARK_A, KEY_A);
@@ -154,7 +150,7 @@ describe("backup and restore on keyed profiles (DBE-R14..R17)", () => {
     expect(code).toBe("key-wrong");
   });
 
-  it.fails("DBE-C16 a backup leaves no plaintext snapshot during or after", () => {
+  it("DBE-C16 a backup leaves no plaintext snapshot during or after", () => {
     seedCanonical(join(data, "pki.sqlite"), MARK_A, KEY_A);
     const live = openBetterSqlite3(join(data, "pki.sqlite"), { key: KEY_A });
     const tmp = join(data, BACKUP_TMP_DIR);

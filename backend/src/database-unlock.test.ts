@@ -1,12 +1,12 @@
 // DBE-C6 (R5): `unlockDatabase` answers the table of R5 on real data folders. A key is created only for a
-// profile without encrypted data. Strict `it.fails` marker (DBE T0 scaffold, ADR 067): DBE-T1 removes it.
+// profile without encrypted data.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BEFORE_RESTORE_FILE } from "@pki/storage";
+import { BEFORE_RESTORE_FILE, RESTORE_DIR, STAGED_FILE, writePending } from "@pki/storage";
 import { DatabaseLockedError, unlockDatabase } from "./database-unlock.ts";
-import { fakeKeySource } from "./dbe.test-support.ts";
+import { fakeKeySource, KEY_A, MARK_A, seedCanonical, treeDigest } from "./dbe.test-support.ts";
 
 let root: string;
 beforeEach(() => {
@@ -35,7 +35,7 @@ async function lockedCode(call: () => Promise<unknown>): Promise<string> {
 }
 
 describe("unlockDatabase (DBE-R5)", () => {
-  it.fails("DBE-C6 a key is created only for a profile without encrypted data", async () => {
+  it("DBE-C6 a key is created only for a profile without encrypted data", async () => {
     // fresh + missing: one create, a 32-byte key
     const fresh = fakeKeySource("missing-then-create");
     const made = await unlockDatabase({
@@ -90,5 +90,30 @@ describe("unlockDatabase (DBE-R5)", () => {
       profile: "fresh",
       created: false,
     });
+  });
+
+  it("DBE-C7b a torn staged restore counts only while the marker says staged (DL-1)", async () => {
+    // what a staging killed inside `exportCopy` leaves: a page-1-less file and a hot journal, no marker yet
+    const dir = folder("torn");
+    seedCanonical(join(dir, "pki.sqlite"), MARK_A, KEY_A);
+    mkdirSync(join(dir, RESTORE_DIR));
+    writeFileSync(join(dir, RESTORE_DIR, STAGED_FILE), Buffer.alloc(8192));
+    writeFileSync(join(dir, RESTORE_DIR, `${STAGED_FILE}-journal`), encryptedLooking());
+    const keys = fakeKeySource({ state: "present", key: KEY_A });
+    const before = treeDigest(dir);
+    expect(await unlockDatabase({ dataDir: dir, keys, build: "production" })).toMatchObject({
+      profile: "encrypted",
+    });
+    expect(treeDigest(dir)).toEqual(before);
+    // the same leftover under a `failed` marker is no pending restore either
+    writePending(dir, { state: "failed", code: "start-failed" });
+    expect(await unlockDatabase({ dataDir: dir, keys, build: "production" })).toMatchObject({
+      profile: "encrypted",
+    });
+    // a `staged` marker makes it the user's data: a file the key does not open stops the start
+    writePending(dir, { state: "staged" } as unknown as Parameters<typeof writePending>[1]);
+    expect(
+      await lockedCode(() => unlockDatabase({ dataDir: dir, keys, build: "production" })),
+    ).not.toBe("no error");
   });
 });

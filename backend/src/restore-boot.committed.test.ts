@@ -14,7 +14,7 @@ import {
   stageRestore,
   type BackupManifest,
 } from "@pki/storage";
-import { openBetterSqlite3 } from "@pki/storage/adapters";
+import { betterSqlite3Engine, openBetterSqlite3 } from "@pki/storage/adapters";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CANONICAL_DB_FILE, openCanonicalDb } from "./composition.ts";
 import {
@@ -42,7 +42,7 @@ beforeEach(() => {
   saveSourceRecord(db, "c1", { namespace: "n", externalId: "a", title: "a", body: "본문" });
   const { fileName } = createBackup({
     db,
-    open: openBetterSqlite3,
+    engine: betterSqlite3Engine,
     dataDir: data,
     folder,
     passphrase: PASSPHRASE,
@@ -55,7 +55,8 @@ beforeEach(() => {
   const manifest = openManifest(file, PASSPHRASE).manifest as BackupManifest;
   const staged = stageRestore({
     db,
-    open: openBetterSqlite3,
+    engine: betterSqlite3Engine,
+    key: "plaintext",
     dataDir: data,
     file,
     passphrase: PASSPHRASE,

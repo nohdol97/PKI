@@ -116,9 +116,15 @@ import {
   type ScopePolicy,
   type OpenSqlDriver,
   type SqlDriver,
+  type SqlEngine,
   type UserDecisions,
 } from "@pki/storage";
-import { EmptyVectorIndex, openBetterSqlite3, SqliteVectorIndex } from "@pki/storage/adapters";
+import {
+  betterSqlite3Engine,
+  EmptyVectorIndex,
+  openBetterSqlite3,
+  SqliteVectorIndex,
+} from "@pki/storage/adapters";
 import { JSONL_IMPORT_KIND } from "@pki/connector-sdk";
 import { join } from "node:path";
 import {
@@ -180,11 +186,14 @@ import type { ServerOptions } from "./server.ts";
  */
 export function productAdapters(
   dataDir: string,
-  options: { vectorIndexing?: boolean } = {},
+  options: { vectorIndexing?: boolean; open?: OpenSqlDriver } = {},
 ): Pick<ServerOptions, "vectorIndex" | "embedder"> {
   return {
     vectorIndex: options.vectorIndexing
-      ? new SqliteVectorIndex(join(dataDir, VECTORS_DIR, VECTOR_INDEX_FILE), openBetterSqlite3)
+      ? new SqliteVectorIndex(
+          join(dataDir, VECTORS_DIR, VECTOR_INDEX_FILE),
+          options.open ?? openBetterSqlite3,
+        )
       : new EmptyVectorIndex(),
     embedder: createLocalEmbedder(join(dataDir, MODELS_DIR)),
   };
@@ -656,6 +665,9 @@ export const CANONICAL_DB_FILE = "pki.sqlite";
 /** Opens a SQLite file with the product's driver, for code outside this composition point (the restore's journal check, H01-R11). */
 export const openSqlFile: OpenSqlDriver = openBetterSqlite3;
 
+/** The driver's engine (copy, bytes) for the start's plain-to-encrypted conversion (DBE-R13). */
+export const sqlEngine: SqlEngine = betterSqlite3Engine;
+
 /**
  * The product's Connector kinds: the site kinds, listed as not implemented (V01-R18), and `local-files`
  * (I02B-R2). The `local-files` function takes no argument and reads ports no one has bound here, so an
@@ -749,9 +761,12 @@ export function productInstanceImporter(
 
 /** Opens the canonical SQLite inside `dir` (default: the per-user data directory), migrated and prepared
  * (identity key, hashed identities, one clean-up: I04-R6, R7). */
-export function openCanonicalDb(dir: string = dataDirectory()): SqlDriver {
+export function openCanonicalDb(
+  dir: string = dataDirectory(),
+  open: OpenSqlDriver = openBetterSqlite3,
+): SqlDriver {
   ensureDataDirectory(dir);
-  const db = openBetterSqlite3(join(dir, CANONICAL_DB_FILE));
+  const db = open(join(dir, CANONICAL_DB_FILE));
   // a failed clean-up does not stop the start: it stays `pending` in the status API
   // (dataProtection) and is tried again at the next start; the missing-key error
   // propagates and no backend starts (the shell logs its class)

@@ -6,7 +6,7 @@
 // group and would otherwise outlive the backend. The data directory's run root is
 // left empty too.
 import { routes } from "@pki/contracts";
-import { installFakeCli, send, type FakeCli } from "@pki/testkit";
+import { answerDatabaseKey, installFakeCli, send, type FakeCli } from "@pki/testkit";
 import { fork, type ChildProcess } from "node:child_process";
 import { request } from "node:http";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
@@ -48,6 +48,7 @@ function start(): Promise<{ port: number; exited: Promise<number | null> }> {
   const exited = new Promise<number | null>((resolve) => proc.once("exit", resolve));
   return new Promise((resolve, reject) => {
     proc.on("message", (m: { type?: string; port?: number }) => {
+      if (answerDatabaseKey(proc, m)) return;
       if (m.type === "ready" && m.port) resolve({ port: m.port, exited });
       if (m.type === "failed") reject(new Error("backend failed to start"));
     });

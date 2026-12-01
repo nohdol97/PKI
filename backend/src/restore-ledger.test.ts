@@ -18,7 +18,7 @@ import {
   stageRestore,
   type SqlDriver,
 } from "@pki/storage";
-import { openBetterSqlite3 } from "@pki/storage/adapters";
+import { betterSqlite3Engine } from "@pki/storage/adapters";
 import { canariesLeft, send } from "@pki/testkit";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
@@ -159,7 +159,7 @@ function holdJob(db: SqlDriver): void {
 function backUp(): void {
   const { fileName, manifest } = createBackup({
     db: live().db,
-    open: openBetterSqlite3,
+    engine: betterSqlite3Engine,
     dataDir: data,
     folder,
     passphrase: PASSPHRASE,
@@ -176,7 +176,8 @@ function stage(db: SqlDriver): void {
   if (!last) throw new Error("no backup was made");
   const staged = stageRestore({
     db,
-    open: openBetterSqlite3,
+    engine: betterSqlite3Engine,
+    key: "plaintext",
     dataDir: data,
     file: join(folder, last.fileName),
     passphrase: PASSPHRASE,

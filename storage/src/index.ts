@@ -73,7 +73,12 @@ export {
   databaseEncryption,
   type DatabaseFileKind,
 } from "./database-encryption.ts";
-export { DatabaseKeyError, withDatabaseKey, type DatabaseKeyErrorCode } from "./database-key.ts";
+export {
+  assertDatabaseKey,
+  DatabaseKeyError,
+  withDatabaseKey,
+  type DatabaseKeyErrorCode,
+} from "./database-key.ts";
 export {
   ENCRYPTING_SUFFIX,
   MigrationCrash,

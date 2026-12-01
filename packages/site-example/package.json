@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "@pki/contracts": "workspace:*",
+    "@pki/storage": "workspace:*",
     "@pki/testkit": "workspace:*"
   }
 }

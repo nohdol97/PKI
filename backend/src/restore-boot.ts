@@ -11,6 +11,7 @@ import {
   RESTORE_LAST_SETTING,
   RESTORE_PENDING_SETTING,
   STAGED_FILE,
+  classifyDatabaseFile,
   closeLocation,
   listLocations,
   readPending,
@@ -25,7 +26,7 @@ import {
   type RestoreSummary,
   type SqlDriver,
 } from "@pki/storage";
-import { closeSync, existsSync, openSync, readSync, renameSync, rmSync } from "node:fs";
+import { existsSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { isReadable } from "./local-files-driver.ts";
 import { requestProjectionRebuild } from "./projection-jobs.ts";
@@ -68,6 +69,8 @@ export interface RestoreRun {
   applied: boolean;
   /** The finish is committed: a later failure no longer puts the previous file back. */
   finished: boolean;
+  /** The opener of this start (its key included): the undoing judges the previous copy by it (DBE-D12). */
+  open: OpenSqlDriver;
   /** The open canonical database, set by the start so that a rollback closes it first. */
   db?: SqlDriver;
   /** A restore that failed earlier or could not start: its code, for the status API. */
@@ -84,20 +87,20 @@ export class RestoreStateError extends Error {
   }
 }
 
-const SQLITE_MAGIC = "SQLite format 3\0";
-
-/** A file that is at least the start of a SQLite database: the only thing that may stand in for the live file. */
-function looksLikeDatabase(path: string): boolean {
+/**
+ * A file the opener of this start can read as a database: the only thing that may stand in for the live file
+ * (DBE-D12). Judged by opening it read-only with the keyed `open`, not by the plain header: a copy under another
+ * key, a plain file under a keyed opener, an empty file and a damaged one all fail.
+ */
+function opensAsDatabase(path: string, open: OpenSqlDriver): boolean {
   try {
-    const fd = openSync(path, "r");
+    if (classifyDatabaseFile(path) === "absent") return false;
+    const db = open(path, { readonly: true });
     try {
-      const head = Buffer.alloc(SQLITE_MAGIC.length);
-      return (
-        readSync(fd, head, 0, head.length, 0) === head.length &&
-        head.toString("latin1") === SQLITE_MAGIC
-      );
+      db.all("SELECT count(*) AS n FROM sqlite_master");
+      return true;
     } finally {
-      closeSync(fd);
+      db.close();
     }
   } catch {
     return false;
@@ -128,11 +131,11 @@ function settleJournal(dataDir: string, open: OpenSqlDriver): void {
 }
 
 /** Puts the previous file back, from any state the swap can be in; each step can be run again. */
-function undoSwap(dataDir: string): void {
+function undoSwap(dataDir: string, open: OpenSqlDriver): void {
   const { live, before, staged, liveJournal } = paths(dataDir);
   if (existsSync(before)) {
     // the live file goes only when a complete replacement is there to take its name
-    if (!looksLikeDatabase(before)) throw new RestoreStateError("restore-previous-unverified");
+    if (!opensAsDatabase(before, open)) throw new RestoreStateError("restore-previous-unverified");
     rmSync(live, { force: true });
     rmSync(liveJournal, { force: true });
     renameSync(before, live);
@@ -148,7 +151,7 @@ function undoSwap(dataDir: string): void {
 export function rollbackRestore(run: RestoreRun, code = "start-failed"): void {
   run.db?.close();
   writePending(run.dataDir, { state: "rolling-back", code });
-  undoSwap(run.dataDir);
+  undoSwap(run.dataDir, run.open);
   writePending(run.dataDir, { state: "failed", code });
 }
 
@@ -161,8 +164,8 @@ export function applyPendingRestore(
   open: OpenSqlDriver,
   hooks?: RestoreHooks,
 ): RestoreRun {
-  const run: RestoreRun = { dataDir, applied: false, finished: false };
-  removeBackupTmp(dataDir); // a snapshot a killed backup left: plaintext, never kept
+  const run: RestoreRun = { dataDir, open, applied: false, finished: false };
+  removeBackupTmp(dataDir); // a snapshot a killed backup left: never kept
   const marker = readPending(dataDir); // an unreadable one throws: not "no restore"
   const { live, before } = paths(dataDir);
   if (!marker) {
@@ -173,7 +176,7 @@ export function applyPendingRestore(
   }
   if (marker.state === "failed" || marker.state === "rolling-back") {
     if (marker.state === "rolling-back") {
-      undoSwap(dataDir);
+      undoSwap(dataDir, open);
       writePending(dataDir, { state: "failed", code: marker.code });
     }
     // a start must not go on to make an empty database while the previous one waits beside it
@@ -189,7 +192,7 @@ export function applyPendingRestore(
       throw new RestoreStateError("restore-live-missing");
     if (state === "staged" && !swap(dataDir, open, hooks)) {
       writePending(dataDir, { state: "failed", code: "staged-missing" });
-      return { dataDir, applied: false, finished: false, failedCode: "staged-missing" };
+      return { dataDir, open, applied: false, finished: false, failedCode: "staged-missing" };
     }
     run.applied = true;
     // the finish may have committed before the last start died: that restore is done, not to be undone (H01F-R7)

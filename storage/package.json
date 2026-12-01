@@ -9,10 +9,9 @@
   },
   "dependencies": {
     "@pki/contracts": "workspace:*",
-    "better-sqlite3": "13.2.0"
+    "better-sqlite3-multiple-ciphers": "13.2.0"
   },
   "devDependencies": {
-    "@pki/testkit": "workspace:*",
-    "@types/better-sqlite3": "9.6.0"
+    "@pki/testkit": "workspace:*"
   }
 }

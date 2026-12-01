@@ -219,6 +219,9 @@ importers:
       '@pki/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@pki/storage':
+        specifier: workspace:*
+        version: link:../../storage
       '@pki/testkit':
         specifier: workspace:*
         version: link:../testkit
@@ -257,16 +260,13 @@ importers:
       '@pki/contracts':
         specifier: workspace:*
         version: link:../packages/contracts
-      better-sqlite3:
+      better-sqlite3-multiple-ciphers:
         specifier: 13.2.0
         version: 13.2.0
     devDependencies:
       '@pki/testkit':
         specifier: workspace:*
         version: link:../packages/testkit
-      '@types/better-sqlite3':
-        specifier: 9.6.0
-        version: 9.6.0
 
 packages:
 
@@ -704,9 +704,6 @@ packages:
   '@tybys/wasm-util@0.10.5':
     resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
 
-  '@types/better-sqlite3@9.6.0':
-    resolution: {integrity: sha512-ZEEwBSgMu7GYJOynoagg5X9JbxfL6dTJDsgViJIqh67jV44kyOr9RXfmFjLK5rzC4MWssP06t9hu/JwGDnUbCg==}
-
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
 
@@ -864,8 +861,8 @@ packages:
   base64-js@1.5.1:
     resolution: {integrity: sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==}
 
-  better-sqlite3@13.2.0:
-    resolution: {integrity: sha512-Z8Q/9x/uNyKxA1v4FNodyItRVRw1TeKBrmj32JhxhR0ceNcBY+wMobt/Bv7M7TzwPAXjnZRtNaEsATnUZSKWZQ==}
+  better-sqlite3-multiple-ciphers@13.2.0:
+    resolution: {integrity: sha512-e85mBgBIA79uJqct6E/QwqPEVVLihiEpV2dEH5J9b1L1hyZQOegR1XBfa68l0fbvqk2oCpmPQOz6R44x+BOOLg==}
     engines: {node: '>=22'}
 
   brace-expansion@5.0.13:
@@ -2190,10 +2187,6 @@ snapshots:
       tslib: 2.9.1
     optional: true
 
-  '@types/better-sqlite3@9.6.0':
-    dependencies:
-      '@types/node': 24.19.2
-
   '@types/chai@5.2.3':
     dependencies:
       '@types/deep-eql': 4.0.2
@@ -2370,7 +2363,7 @@ snapshots:
 
   base64-js@1.5.1: {}
 
-  better-sqlite3@13.2.0:
+  better-sqlite3-multiple-ciphers@13.2.0:
     dependencies:
       node-addon-api: 8.9.2
 

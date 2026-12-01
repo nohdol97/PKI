@@ -42,6 +42,7 @@ import { superviseBackend, type Supervisor } from "./backend-supervisor.ts";
 import { BRIDGE, createBridgeHandlers, type BridgeFunction } from "./bridge.ts";
 import { createLoginRunner } from "./login.ts";
 import { electronLoginHost } from "./login-electron.ts";
+import { createDatabaseKeyStore, DATABASE_KEY_FILE } from "./database-key-store.ts";
 import { createSecretStore, electronCipher } from "./secret-store.ts";
 import { debuggingRequested } from "./debugging.ts";
 import {
@@ -163,6 +164,10 @@ async function run() {
     file: join(dataPath, SECRETS_FILE),
     cipher: electronCipher(safeStorage, process.platform),
   });
+  const databaseKey = createDatabaseKeyStore({
+    file: join(dataPath, DATABASE_KEY_FILE),
+    cipher: electronCipher(safeStorage, process.platform),
+  });
   backend = await superviseBackend({
     start: (token) =>
       startBackendProcess({
@@ -176,6 +181,7 @@ async function run() {
         // none in a production build (the registration's policy applies), the environment's only in a source run (layout.ts, I05-R15)
         scopePolicy: scopePolicyName(process.env),
         secrets,
+        databaseKey,
         token,
         notify: (message) => notifier.show(message),
         normalizerHost: (backendChild) =>

@@ -4,7 +4,7 @@
 // entry (`site-check.ts`) knows the registration's kind. The backend's boot function is not imported:
 // a fork's files cannot reach it (the package entry does not export it, and the boundary rule bars a path).
 import { routes } from "@pki/contracts";
-import { send } from "@pki/testkit";
+import { answerDatabaseKey, send } from "@pki/testkit";
 import { fork, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,6 +31,7 @@ describe("site.example-boot", () => {
       const exited = new Promise<number | null>((resolve) => proc.once("exit", resolve));
       const port = await new Promise<number>((resolve, reject) => {
         proc.on("message", (m: { type?: string; port?: number }) => {
+          if (answerDatabaseKey(proc, m)) return;
           if (m.type === "ready" && m.port) resolve(m.port);
           if (m.type === "failed") reject(new Error("the example failed to start"));
         });

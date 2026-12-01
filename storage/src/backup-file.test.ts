@@ -71,7 +71,7 @@ describe("backup file", () => {
     expect(file.includes("SQLite format 3")).toBe(false);
     expect(file.includes(CANARY)).toBe(false);
     expect(readBackupHeader(path)).toMatchObject({
-      format: 1,
+      format: 2,
       createdAt: "2026-11-23T00:00:00.000Z",
       schemaVersion: 32,
       scrypt: FAST,
@@ -137,7 +137,7 @@ describe("backup file", () => {
     const path = write();
     const file = readFileSync(path);
     const header = JSON.parse(file.subarray(12, 12 + file.readUInt32BE(8)).toString("utf8"));
-    const newer = Buffer.from(JSON.stringify({ ...header, format: 2 }));
+    const newer = Buffer.from(JSON.stringify({ ...header, format: 3 }));
     const lenField = Buffer.alloc(4);
     lenField.writeUInt32BE(newer.length);
     const rest = file.subarray(12 + file.readUInt32BE(8));

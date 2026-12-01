@@ -6,6 +6,8 @@
 // authenticated data is the SHA-256 of the header bytes, the chunk number and a last-chunk mark, so a changed
 // header, a cut end, a swapped or dropped chunk fails authentication. The passphrase and the key live in a
 // call's locals only; no error carries them (the messages are the codes).
+// Format 1 carries a plain SQLite snapshot; format 2 (DBE-R14) carries a snapshot that is itself an encrypted
+// database file, its key made from the file key (`snapshotKeyOf`), so nothing of the original PC's key is needed.
 import {
   createCipheriv,
   createDecipheriv,
@@ -17,7 +19,9 @@ import {
 } from "node:crypto";
 import { closeSync, fstatSync, fsyncSync, openSync, readSync, rmSync, writeSync } from "node:fs";
 
-export const BACKUP_FORMAT = 1;
+/** What a new file is written as; a file of an earlier format is still read (`READABLE_FORMATS`). */
+export const BACKUP_FORMAT = 2;
+const READABLE_FORMATS: readonly number[] = [1, 2];
 export const BACKUP_EXTENSION = ".pkibak";
 export const MIN_PASSPHRASE_LENGTH = 12;
 /** Plain bytes of the snapshot per chunk (H01-D5). */
@@ -29,6 +33,7 @@ const MAX_HEADER_BYTES = 4096;
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 const KEY_CHECK_LABEL = "pki-backup-key-check-v1";
+const SNAPSHOT_KEY_LABEL = "pki-backup-snapshot-v2";
 /** A header's cost values are read from the file: bounded (twice the product's memory, four times its work). */
 const MAX_SCRYPT_MEMORY = 256 * 1024 ** 2;
 const MAX_SCRYPT_WORK = 2 ** 22;
@@ -67,6 +72,8 @@ export interface WriteBackupInput {
   schemaVersion: number;
   manifest: unknown;
   snapshotPath: string;
+  /** The keys the snapshot was already encrypted with; made here (from `scrypt`) when absent. */
+  derived?: BackupKey;
   /** Tests lower the cost; the product uses DEFAULT_SCRYPT. */
   scrypt?: ScryptCost;
   chunkBytes?: number;
@@ -94,6 +101,26 @@ function deriveKey(passphrase: string, salt: Buffer, cost: ScryptCost): Buffer {
 
 const keyCheckOf = (key: Buffer): string =>
   createHmac("sha256", key).update(KEY_CHECK_LABEL).digest("hex");
+
+/** The 32-byte key of a format 2 snapshot (DBE-D10): a keyed digest of the file key, so one passphrase and salt give it again. */
+const snapshotKeyOf = (key: Buffer): Uint8Array =>
+  new Uint8Array(createHmac("sha256", key).update(SNAPSHOT_KEY_LABEL).digest());
+
+/** The keys of one backup file to be written, made once so the snapshot can be encrypted before the file is. */
+export interface BackupKey {
+  salt: Buffer;
+  cost: ScryptCost;
+  key: Buffer;
+  /** The key the format 2 snapshot database is encrypted with. */
+  snapshotKey: Uint8Array;
+}
+
+export function deriveBackupKey(passphrase: string, cost: ScryptCost = DEFAULT_SCRYPT): BackupKey {
+  if (passphrase.length < MIN_PASSPHRASE_LENGTH) throw new BackupFileError("weak-passphrase");
+  const salt = randomBytes(16);
+  const key = deriveKey(passphrase, salt, cost);
+  return { salt, cost, key, snapshotKey: snapshotKeyOf(key) };
+}
 
 const aad = (headerHash: Buffer, index: number, last: boolean): Buffer => {
   const tail = Buffer.alloc(5);
@@ -153,7 +180,7 @@ function readHeader(fd: number): { header: BackupHeader; hash: Buffer; chunksAt:
   } catch {
     throw new BackupFileError("unsupported-format");
   }
-  if (typeof header !== "object" || header === null || header.format !== BACKUP_FORMAT) {
+  if (typeof header !== "object" || header === null || !READABLE_FORMATS.includes(header.format)) {
     throw new BackupFileError("unsupported-format");
   }
   const { createdAt, schemaVersion, scrypt, salt, keyCheck } = header;
@@ -200,10 +227,8 @@ export function readBackupHeader(path: string): BackupHeader {
  */
 export function writeBackupFile(path: string, input: WriteBackupInput): void {
   if (input.passphrase.length < MIN_PASSPHRASE_LENGTH) throw new BackupFileError("weak-passphrase");
-  const cost = input.scrypt ?? DEFAULT_SCRYPT;
   const chunkBytes = input.chunkBytes ?? CHUNK_BYTES;
-  const salt = randomBytes(16);
-  const key = deriveKey(input.passphrase, salt, cost);
+  const { salt, cost, key } = input.derived ?? deriveBackupKey(input.passphrase, input.scrypt);
   const header: BackupHeader = {
     format: BACKUP_FORMAT,
     createdAt: input.createdAt,
@@ -261,6 +286,10 @@ export interface OpenedBackup {
    * SHA-256. On any failure the partial output is removed.
    */
   extract(outPath: string): { bytes: number; sha256: string };
+  /** The same as `extract`, into memory: the way a format 1 snapshot (plain) is read without touching the disk. */
+  extractBytes(): { data: Buffer; bytes: number; sha256: string };
+  /** The key of a format 2 snapshot database; undefined for a format 1 file, whose snapshot is plain. */
+  snapshotKey: Uint8Array | undefined;
 }
 
 /**
@@ -278,6 +307,8 @@ export function openBackup(path: string, passphrase: string): OpenedBackup {
       header,
       manifest,
       extract: (outPath) => extractChunks(path, key, hash, first.end, outPath),
+      extractBytes: () => extractToMemory(path, key, hash, first.end),
+      snapshotKey: header.format >= 2 ? snapshotKeyOf(key) : undefined,
     };
   } finally {
     closeSync(fd);
@@ -301,18 +332,17 @@ function parseJson(plain: Buffer): unknown {
   }
 }
 
-function extractChunks(
+/** Hands each decrypted chunk to `sink`, checking every chunk, the last-chunk mark and the end of the file. */
+function walkChunks(
   path: string,
   key: Buffer,
   hash: Buffer,
   firstEnd: number,
-  outPath: string,
+  sink: (plain: Buffer) => void,
 ): { bytes: number; sha256: string } {
   const fd = openSync(path, "r");
-  let out: number | undefined;
   try {
     const size = fstatSync(fd).size;
-    out = openSync(outPath, "w", 0o600);
     const digest = createHash("sha256");
     let bytes = 0;
     let at = firstEnd;
@@ -322,23 +352,45 @@ function extractChunks(
       at = record.end;
       const last = at === size;
       const plain = open(key, hash, index, last, record.payload);
-      writeSync(out, plain);
+      sink(plain);
       digest.update(plain);
       bytes += plain.length;
       if (last) break;
     }
-    fsyncSync(out);
     return { bytes, sha256: digest.digest("hex") };
-  } catch (error) {
-    if (out !== undefined) {
-      closeSync(out);
-      out = undefined;
-      rmSync(outPath, { force: true });
-    }
-    throw error;
   } finally {
-    if (out !== undefined) closeSync(out);
     closeSync(fd);
+  }
+}
+
+function extractToMemory(
+  path: string,
+  key: Buffer,
+  hash: Buffer,
+  firstEnd: number,
+): { data: Buffer; bytes: number; sha256: string } {
+  const pieces: Buffer[] = [];
+  const done = walkChunks(path, key, hash, firstEnd, (plain) => pieces.push(plain));
+  return { data: Buffer.concat(pieces), ...done };
+}
+
+function extractChunks(
+  path: string,
+  key: Buffer,
+  hash: Buffer,
+  firstEnd: number,
+  outPath: string,
+): { bytes: number; sha256: string } {
+  const out = openSync(outPath, "w", 0o600);
+  let failed = true;
+  try {
+    const done = walkChunks(path, key, hash, firstEnd, (plain) => writeSync(out, plain));
+    fsyncSync(out);
+    failed = false;
+    return done;
+  } finally {
+    closeSync(out);
+    if (failed) rmSync(outPath, { force: true });
   }
 }
 
