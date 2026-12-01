@@ -6,7 +6,7 @@ import { memoryLedgerIo, type MemoryLedgerIo } from "@pki/testkit";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import Database from "better-sqlite3";
+import Database from "better-sqlite3-multiple-ciphers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openBetterSqlite3 } from "./adapters/better-sqlite3-driver.ts";
 import { canonicalTransaction, readLedgerSeq, writeLedgerSeq } from "./canonical-transaction.ts";

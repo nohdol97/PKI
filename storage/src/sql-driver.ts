@@ -58,6 +58,8 @@ export interface SqlDriverOptions {
   sleep?: (ms: number) => void;
   /** DBE-R1: given, a new file is encrypted with this key and an existing one must be encrypted with it. Absent: plain. */
   key?: DatabaseKey;
+  /** Opens the existing file for reading only (the key check of a start must not write, DBE-R5a). */
+  readonly?: boolean;
 }
 
 /** Opens (creating if absent) the database file at `path`; `:memory:` is allowed. */

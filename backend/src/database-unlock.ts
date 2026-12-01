@@ -1,36 +1,159 @@
-// DBE-R5, R6: whether this start may open the database, and with which key (T1 implements it).
+// DBE-R5, R5a, R6: whether this start may open the database, and with which key. Runs before anything else touches
+// the data folder: a refused start creates, changes and deletes nothing there.
 import type { DatabaseKeySource } from "@pki/contracts";
 import type { BuildKind } from "@pki/providers";
-import type { CopyProtection } from "@pki/storage";
+import {
+  assertDatabaseKey,
+  BEFORE_RESTORE_FILE,
+  classifyDatabaseFile,
+  DatabaseKeyError,
+  RESTORE_DIR,
+  STAGED_FILE,
+  type CopyProtection,
+  type DatabaseKey,
+  type OpenSqlDriver,
+} from "@pki/storage";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CANONICAL_DB_FILE, openSqlFile } from "./composition.ts";
+import { DatabaseLockedError } from "./database-locked.ts";
+
+export { DatabaseLockedError, type DatabaseLockedCode } from "./database-locked.ts";
 
 export type ProfileState = "fresh" | "plaintext" | "encrypted";
 
-export function profileState(dataDir: string): ProfileState;
-export function profileState(): ProfileState {
-  throw new Error("not implemented: DBE-T1");
+/** The files that can hold the user's canonical data, relative to the data folder. */
+const CANONICAL_SIDE_FILES = [
+  CANONICAL_DB_FILE,
+  BEFORE_RESTORE_FILE,
+  join(RESTORE_DIR, STAGED_FILE),
+] as const;
+
+/** One folder per key check in the OS temp folder: a copy of encrypted bytes, never of the data folder's plain text. */
+const PROBE_PREFIX = "pki-dbe-probe-";
+/** A probe folder older than this is a left-over of a start that died, not of one running now. */
+const STALE_PROBE_MS = 5 * 60_000;
+
+export function profileState(dataDir: string): ProfileState {
+  const kinds = CANONICAL_SIDE_FILES.map((file) => classifyDatabaseFile(join(dataDir, file)));
+  if (kinds.includes("encrypted")) return "encrypted";
+  return kinds.includes("plaintext") ? "plaintext" : "fresh";
 }
 
-export type DatabaseLockedCode =
-  "db-key-missing" | "db-key-unavailable" | "db-key-wrong" | "db-unreadable";
-
-export class DatabaseLockedError extends Error {
-  readonly code: DatabaseLockedCode;
-  constructor(code: DatabaseLockedCode) {
-    super(code);
-    this.name = "DatabaseLockedError";
-    this.code = code;
+function removeStaleProbes(): void {
+  try {
+    for (const name of readdirSync(tmpdir())) {
+      if (!name.startsWith(PROBE_PREFIX)) continue;
+      const folder = join(tmpdir(), name);
+      if (Date.now() - statSync(folder).mtimeMs > STALE_PROBE_MS) {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    }
+  } catch {
+    // a temp folder that cannot be listed leaves its left-overs: nothing of the data folder depends on it
   }
 }
 
-export function unlockDatabase(input: {
+/** Reads the schema table of the file at `path` with `key`; throws what the open or the read throws. */
+function readSchema(open: OpenSqlDriver, path: string, key: DatabaseKey, readonly: boolean): void {
+  const db = open(path, { key, readonly });
+  try {
+    db.all("SELECT count(*) AS n FROM sqlite_master");
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * DBE-R5a: whether `key` opens the encrypted file at `file`, without writing to it or to its journal (a wrong key
+ * with a hot journal changes the main file, DBE-F13). A file with a journal is read from copies in the OS temp folder.
+ */
+function checkKey(open: OpenSqlDriver, file: string, key: DatabaseKey): void {
+  const journal = `${file}-journal`;
+  const hasJournal = existsSync(journal);
+  const scratch = hasJournal ? mkdtempSync(join(tmpdir(), PROBE_PREFIX)) : undefined;
+  try {
+    let target = file;
+    if (scratch !== undefined) {
+      // step 1 reads the main file alone
+      target = join(scratch, "main.sqlite");
+      copyFileSync(file, target);
+    }
+    try {
+      readSchema(open, target, key, true);
+    } catch (error) {
+      // only a key that does not open the file is decided here; a file with a journal goes on to step 2
+      if (error instanceof DatabaseKeyError && error.code === "key-wrong") {
+        throw new DatabaseLockedError("db-key-wrong");
+      }
+      if (scratch === undefined) throw new DatabaseLockedError("db-unreadable");
+    }
+    if (scratch === undefined) return;
+    // step 2: the journal is played back on a copy of the pair, the way the start will play it back
+    const pair = join(scratch, "pair");
+    mkdirSync(pair);
+    copyFileSync(file, join(pair, "main.sqlite"));
+    copyFileSync(journal, join(pair, "main.sqlite-journal"));
+    try {
+      readSchema(open, join(pair, "main.sqlite"), key, false);
+    } catch {
+      throw new DatabaseLockedError("db-unreadable");
+    }
+  } catch (error) {
+    if (error instanceof DatabaseLockedError) throw error;
+    throw new DatabaseLockedError("db-unreadable");
+  } finally {
+    if (scratch !== undefined) rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+export async function unlockDatabase(input: {
   dataDir: string;
   keys: DatabaseKeySource | undefined;
   build: BuildKind;
-}): Promise<{ key: CopyProtection; profile: ProfileState; created: boolean }>;
-export function unlockDatabase(): Promise<{
-  key: CopyProtection;
-  profile: ProfileState;
-  created: boolean;
-}> {
-  throw new Error("not implemented: DBE-T1");
+  /** The driver's opener for the key check; the product's by default. */
+  open?: OpenSqlDriver;
+}): Promise<{ key: CopyProtection; profile: ProfileState; created: boolean }> {
+  const { dataDir, keys, build, open = openSqlFile } = input;
+  const profile = profileState(dataDir);
+  if (keys === undefined) {
+    // plain is for a development or test build on a profile without encrypted data (DBE-D6)
+    if (build === "production" || profile === "encrypted") {
+      throw new DatabaseLockedError("db-key-unavailable");
+    }
+    return { key: "plaintext", profile, created: false };
+  }
+  let read = await keys.read();
+  let created = false;
+  if (read.state === "missing" && profile !== "encrypted") {
+    // a profile with encrypted data never gets a new key: the old data would become unreadable unseen (DBE-D4)
+    read = await keys.create();
+    created = true;
+    if (read.state !== "present") throw new DatabaseLockedError("db-key-unavailable");
+  }
+  if (read.state === "missing") throw new DatabaseLockedError("db-key-missing");
+  if (read.state === "unavailable") throw new DatabaseLockedError("db-key-unavailable");
+  const key = read.key;
+  try {
+    assertDatabaseKey(key);
+  } catch {
+    throw new DatabaseLockedError("db-key-unavailable");
+  }
+  if (profile === "encrypted") {
+    removeStaleProbes();
+    for (const file of CANONICAL_SIDE_FILES) {
+      const path = join(dataDir, file);
+      if (classifyDatabaseFile(path) === "encrypted") checkKey(open, path, key);
+    }
+  }
+  return { key, profile, created };
 }

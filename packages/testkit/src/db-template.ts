@@ -7,7 +7,7 @@ import { afterAll } from "vitest";
 
 /**
  * Prepares one database when the test file loads; each call opens a private in-memory copy of it.
- * A SQLite file's bytes are a valid serialized database, which `better-sqlite3` accepts where the
+ * A SQLite file's bytes are a valid serialized database, which `better-sqlite3-multiple-ciphers` accepts where the
  * path goes; the cast below is the one place that relies on it.
  */
 export function memoryDbTemplate<D extends { close(): void }>(

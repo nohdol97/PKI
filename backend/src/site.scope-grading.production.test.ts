@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootBackend } from "./boot.ts";
+import { fakeKeySource } from "./dbe.test-support.ts";
 import { NO_SECRET_STORE } from "./secret-sources.ts";
 
 /** The instance scopes the registration carries (`connectorScopes`, I07-R1): what a fork's range file binds. */
@@ -69,6 +70,8 @@ async function importedWith(extra: Record<string, unknown>) {
     token: TOKEN,
     allowedOrigins: [],
     secrets: NO_SECRET_STORE,
+    // a production build starts with a database key only (DBE-R5)
+    databaseKey: fakeKeySource("missing-then-create"),
     providers: [],
     ...extra,
     site: {

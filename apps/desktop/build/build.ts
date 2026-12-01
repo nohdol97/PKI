@@ -25,7 +25,7 @@ import { requireConnectorScopes } from "./scopes-check.ts";
 const DESKTOP = resolve(import.meta.dirname, "..");
 /** The workspace package declaring each external, where its lookup starts. */
 const DECLARED_IN: Record<(typeof EXTERNAL_PACKAGES)[number], string> = {
-  "better-sqlite3": join(REPO_ROOT, "storage"),
+  "better-sqlite3-multiple-ciphers": join(REPO_ROOT, "storage"),
   "@huggingface/transformers": join(REPO_ROOT, "providers"),
 };
 

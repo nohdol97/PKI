@@ -11,12 +11,12 @@ import { ELECTRON } from "../e2e/launch.ts";
 
 const PROBE = `
 const out = {};
-for (const name of ["better-sqlite3", "@huggingface/transformers", "onnxruntime-node", "sharp"]) {
+for (const name of ["better-sqlite3-multiple-ciphers", "@huggingface/transformers", "onnxruntime-node", "sharp"]) {
   out[name] = { at: import.meta.resolve(name) };
 }
-const { default: Database } = await import("better-sqlite3");
+const { default: Database } = await import("better-sqlite3-multiple-ciphers");
 const db = new Database(":memory:");
-out["better-sqlite3"].loaded = db.prepare("select sqlite_version() as v").get().v;
+out["better-sqlite3-multiple-ciphers"].loaded = db.prepare("select sqlite_version() as v").get().v;
 db.close();
 const ort = await import("onnxruntime-node");
 out["onnxruntime-node"].loaded = typeof ort.InferenceSession?.create;
@@ -44,7 +44,7 @@ test("each runtime package loads from the app folder", () => {
     expect(at, name).toContain(inside);
     expect(loaded, name).toMatch(/\S/);
   }
-  expect(out["better-sqlite3"]?.loaded).toMatch(/^3\./);
+  expect(out["better-sqlite3-multiple-ciphers"]?.loaded).toMatch(/^3\./);
   expect(out["onnxruntime-node"]?.loaded).toBe("function");
   expect(out["@huggingface/transformers"]?.loaded).toBe("function");
 });

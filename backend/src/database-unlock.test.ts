@@ -1,5 +1,5 @@
 // DBE-C6 (R5): `unlockDatabase` answers the table of R5 on real data folders. A key is created only for a
-// profile without encrypted data. Strict `it.fails` marker (DBE T0 scaffold, ADR 067): DBE-T1 removes it.
+// profile without encrypted data.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -35,7 +35,7 @@ async function lockedCode(call: () => Promise<unknown>): Promise<string> {
 }
 
 describe("unlockDatabase (DBE-R5)", () => {
-  it.fails("DBE-C6 a key is created only for a profile without encrypted data", async () => {
+  it("DBE-C6 a key is created only for a profile without encrypted data", async () => {
     // fresh + missing: one create, a 32-byte key
     const fresh = fakeKeySource("missing-then-create");
     const made = await unlockDatabase({

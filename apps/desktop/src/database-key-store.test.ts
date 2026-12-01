@@ -1,6 +1,5 @@
 // DBE-C5 (R4): the shell's half of the database key. The key file holds only the OS cipher's output, is never
 // overwritten, and nothing is written without OS protection. A cipher double, never the real keychain.
-// Strict `it.fails` marker (DBE T0 scaffold, ADR 067): DBE-T1 removes it.
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -42,59 +41,56 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("database key store (DBE-R4)", () => {
-  it.fails(
-    "DBE-C5 the key file holds only ciphertext, is never overwritten, and nothing is written without OS protection",
-    async () => {
-      const file = join(dir, "data", DATABASE_KEY_FILE);
-      const present = { state: "present", key: Buffer.from(KEY_A).toString("hex") };
-      const store = createDatabaseKeyStore({
-        file,
-        cipher: doubleCipher(),
-        randomKey: () => KEY_A,
-      });
-      expect(await store.read()).toEqual({ state: "missing" });
-      expect(view(await store.create())).toEqual(present);
-      expect(view(await store.read())).toEqual(present);
-      const bytes = readFileSync(file);
-      for (const raw of [
-        Buffer.from(KEY_A),
-        Buffer.from(Buffer.from(KEY_A).toString("hex")),
-        Buffer.from(Buffer.from(KEY_A).toString("base64")),
-      ]) {
-        expect(bytes.includes(raw)).toBe(false);
-      }
+  it("DBE-C5 the key file holds only ciphertext, is never overwritten, and nothing is written without OS protection", async () => {
+    const file = join(dir, "data", DATABASE_KEY_FILE);
+    const present = { state: "present", key: Buffer.from(KEY_A).toString("hex") };
+    const store = createDatabaseKeyStore({
+      file,
+      cipher: doubleCipher(),
+      randomKey: () => KEY_A,
+    });
+    expect(await store.read()).toEqual({ state: "missing" });
+    expect(view(await store.create())).toEqual(present);
+    expect(view(await store.read())).toEqual(present);
+    const bytes = readFileSync(file);
+    for (const raw of [
+      Buffer.from(KEY_A),
+      Buffer.from(Buffer.from(KEY_A).toString("hex")),
+      Buffer.from(Buffer.from(KEY_A).toString("base64")),
+    ]) {
+      expect(bytes.includes(raw)).toBe(false);
+    }
 
-      // a second create never replaces the key
-      const again = createDatabaseKeyStore({
-        file,
-        cipher: doubleCipher(),
-        randomKey: () => KEY_B,
-      });
-      expect(view(await again.create())).toEqual(present);
-      expect(readFileSync(file).equals(bytes)).toBe(true);
+    // a second create never replaces the key
+    const again = createDatabaseKeyStore({
+      file,
+      cipher: doubleCipher(),
+      randomKey: () => KEY_B,
+    });
+    expect(view(await again.create())).toEqual(present);
+    expect(readFileSync(file).equals(bytes)).toBe(true);
 
-      // no OS protection: unavailable, and no file is written
-      const bare = join(dir, "bare", DATABASE_KEY_FILE);
-      const off = createDatabaseKeyStore({
-        file: bare,
-        cipher: doubleCipher(false),
-        randomKey: () => KEY_A,
-      });
-      expect(await off.create()).toEqual({ state: "unavailable" });
-      expect(existsSync(bare)).toBe(false);
+    // no OS protection: unavailable, and no file is written
+    const bare = join(dir, "bare", DATABASE_KEY_FILE);
+    const off = createDatabaseKeyStore({
+      file: bare,
+      cipher: doubleCipher(false),
+      randomKey: () => KEY_A,
+    });
+    expect(await off.create()).toEqual({ state: "unavailable" });
+    expect(existsSync(bare)).toBe(false);
 
-      // a key file that cannot be read stays as it is
-      const broken = join(dir, "broken", DATABASE_KEY_FILE);
-      mkdirSync(join(dir, "broken"));
-      writeFileSync(broken, "not json");
-      const damaged = createDatabaseKeyStore({
-        file: broken,
-        cipher: doubleCipher(),
-        randomKey: () => KEY_A,
-      });
-      expect(await damaged.read()).toEqual({ state: "unavailable" });
-      expect(await damaged.create()).toEqual({ state: "unavailable" });
-      expect(readFileSync(broken, "utf8")).toBe("not json");
-    },
-  );
+    // a key file that cannot be read stays as it is
+    const broken = join(dir, "broken", DATABASE_KEY_FILE);
+    mkdirSync(join(dir, "broken"));
+    writeFileSync(broken, "not json");
+    const damaged = createDatabaseKeyStore({
+      file: broken,
+      cipher: doubleCipher(),
+      randomKey: () => KEY_A,
+    });
+    expect(await damaged.read()).toEqual({ state: "unavailable" });
+    expect(await damaged.create()).toEqual({ state: "unavailable" });
+    expect(readFileSync(broken, "utf8")).toBe("not json");
+  });
 });

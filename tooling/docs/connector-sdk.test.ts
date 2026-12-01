@@ -755,7 +755,9 @@ describe("docs.connector-sdk (I05): chapter 7, the fork's way in", () => {
     const code = read("apps/desktop/build/bundle.ts");
     expect(code).toContain('existsSync(join(pkg.dir, "binding.gyp"))');
     expect(code).toContain('existsSync(join(pkg.dir, "prebuilds"))');
-    expect(code).toContain('export const EXTERNAL_PACKAGES = ["better-sqlite3", "@huggingface/transformers"] as const;');
+    expect(code).toContain(
+      'export const EXTERNAL_PACKAGES = [\n  "better-sqlite3-multiple-ciphers",\n  "@huggingface/transformers",\n] as const;',
+    );
   });
 
   it("says what the installed build refuses and keeps: no source-run switches, the registration's policy always", () => {

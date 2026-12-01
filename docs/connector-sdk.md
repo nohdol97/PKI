@@ -675,6 +675,7 @@ pnpm --filter @pki/desktop build
   },
   "devDependencies": {
     "@pki/contracts": "workspace:*",
+    "@pki/storage": "workspace:*",
     "@pki/testkit": "workspace:*"
   }
 }
@@ -696,6 +697,7 @@ pnpm --filter @pki/desktop build
     { "path": "../../backend" },
     { "path": "../../packages/connector-example" },
     { "path": "../../packages/contracts" },
+    { "path": "../../storage" },
     { "path": "../../packages/testkit" },
     { "path": "../connectors/<이름>" }
   ]
@@ -740,7 +742,7 @@ pnpm --filter @pki/desktop build
 - 묶음에는 등록과 그 수집기의 모듈이 들어가고, 테스트 파일과 `@pki/testkit`은 들어가지 않는다. 등록이 테스트 모듈에 닿으면 빌드가 실패한다.
 - 범위 파일의 값은 백엔드 묶음 안에만 있다. 앱 폴더에는 `connector-scopes.json`이라는 이름의 파일이 없고, 셸의 묶음(`main.js`)과 화면(`web/`)에도 값이 없다. 공용 진입점을 묶으면 범위 파일도 그 값도 묶음에 없다(위 "인스턴스 범위 파일").
 - 설치본의 백엔드는 `--scope-policy`와 `--fixtures`를 받지 않는다(받으면 시작이 실패한다). 등록에 `scopePolicy`가 있으면 설치본은 언제나 그 정책을 쓰고, 설치본을 공용 기본 정책으로 돌리는 스위치는 없다. 이름으로 정책을 고르는 `PKI_SCOPE_POLICY`(`default`, `site`)는 소스 실행에서만 듣는다.
-- **네이티브 모듈은 지원하지 않는다.** 수집기 패키지의 의존성이 네이티브 코드(패키지 폴더에 `binding.gyp`나 `prebuilds/` 폴더가 있거나 `.node` 파일이 든 것)이면 빌드가 그 패키지 이름을 적어 실패한다. 공용이 앱 폴더에 복사해 주는 `better-sqlite3`와 `@huggingface/transformers`는 이 검사에서 빠진다. 수집기 패키지가 그 이름을 자기 버전으로 선언해도 확인하는 검사는 없고, 실행 때는 공용이 복사한 것을 쓴다.
+- **네이티브 모듈은 지원하지 않는다.** 수집기 패키지의 의존성이 네이티브 코드(패키지 폴더에 `binding.gyp`나 `prebuilds/` 폴더가 있거나 `.node` 파일이 든 것)이면 빌드가 그 패키지 이름을 적어 실패한다. 공용이 앱 폴더에 복사해 주는 `better-sqlite3-multiple-ciphers`와 `@huggingface/transformers`는 이 검사에서 빠진다. 수집기 패키지가 그 이름을 자기 버전으로 선언해도 확인하는 검사는 없고, 실행 때는 공용이 복사한 것을 쓴다.
 - **그 검사에는 빠져나가는 곳이 둘 있다.** 하나는 계산된 이름으로 네이티브 모듈을 불러오고 못 찾으면 순수 JS 코드로 내려가는 패키지다. 번들러가 그 모듈을 풀지 않으므로 검사에 걸리지 않고, 빌드는 조용히 지나가 내려갈 코드가 묶인다. 다른 하나는 검사가 **빌드하는 컴퓨터에 설치된 패키지만 본다**는 것이다. 운영체제마다 다른 선택 의존성(`optionalDependencies`)을 쓰는 패키지는 한 OS에서는 실패하고 다른 OS에서는 통과할 수 있다. 그래서 이 검사 통과는 Windows 설치본에서 동작한다는 증거가 아니다(site-setup S27).
 
 ### lockfile과 설치 스크립트

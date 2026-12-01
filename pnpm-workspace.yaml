@@ -8,7 +8,7 @@ packages:
   - site/composition
   - site/connectors/*
 allowBuilds:
-  better-sqlite3: false
+  better-sqlite3-multiple-ciphers: false
   # Electron 45 fetches its binary on first use (index.js), not in an install script.
   electron: false
   # The CPU binaries ship inside the npm package; the postinstall only fetches CUDA

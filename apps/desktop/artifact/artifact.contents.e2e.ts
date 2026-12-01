@@ -195,7 +195,9 @@ test("no file the build wrote carries a double, a test switch or the build value
 
 test("the runtime packages are the bundles' externals only, each with its license", () => {
   const names = report.packages.map((p) => p.name);
-  expect(names).toEqual(expect.arrayContaining(["better-sqlite3", "@huggingface/transformers"]));
+  expect(names).toEqual(
+    expect.arrayContaining(["better-sqlite3-multiple-ciphers", "@huggingface/transformers"]),
+  );
   expect(
     names.filter((n) => n.startsWith("@pki/") || /^(vitest|@playwright|electron)$/.test(n)),
   ).toEqual([]);

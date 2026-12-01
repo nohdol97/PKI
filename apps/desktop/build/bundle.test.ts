@@ -404,13 +404,13 @@ describe("bundle: a native module the bundle would take in silently (I05-C15 ⑤
   });
 
   it("does not refuse a name the runtime packages carry: those stay external and are copied by the build", async () => {
-    const entry = nativeEntry("better-sqlite3", {
+    const entry = nativeEntry("better-sqlite3-multiple-ciphers", {
       "binding.gyp": "{}",
       "build/Release/x.node": "x",
     });
     const file = join(out, "external.mjs");
     await bundle({ input: entry, outFile: file, buildKind: "production" });
-    expect(readFileSync(file, "utf8")).toContain('"better-sqlite3"');
+    expect(readFileSync(file, "utf8")).toContain('"better-sqlite3-multiple-ciphers"');
     expect(readFileSync(file, "utf8")).not.toContain("native: true");
   });
 });

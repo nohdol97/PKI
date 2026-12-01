@@ -14,6 +14,7 @@ import {
   type VectorIndexStatus,
   type VectorRebuild,
 } from "@pki/contracts";
+import { DatabaseKeyError } from "../database-key.ts";
 import type { OpenSqlDriver, SqlDriver } from "../sql-driver.ts";
 
 /** Bumped with every change of the tables below; a file of another value is not read. */
@@ -70,6 +71,9 @@ function fromBlob(blob: unknown): Float32Array {
 
 /** Whether an error from opening or probing the file says the file is not an index of this schema. */
 function isOtherFile(error: unknown): boolean {
+  // DBE-R7: a plain index file, or one the key does not open, is another file; the canonical file opened first,
+  // so the key is the right one
+  if (error instanceof DatabaseKeyError) return error.code !== "key-invalid";
   const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
   return (
     code === "SQLITE_NOTADB" ||

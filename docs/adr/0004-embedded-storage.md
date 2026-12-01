@@ -1,3 +1,5 @@
+> **2026-12-01 개정.** SQL 드라이버는 `better-sqlite3`에서 `better-sqlite3-multiple-ciphers@13.2.0`으로 바뀌었다([DBE 스펙](../specs/2026-12-01-DBE-database-encryption.md) D1, [ADR 0010](0010-encryption-at-rest.md)). 정본을 SQLite 파일 하나에 두고 드라이버를 포트 뒤에 둔다는 결정과, 설치본에 들어가는 네이티브 저장 모듈이 하나라는 문장은 그대로다. 아래 본문의 "better-sqlite3"는 이 교체 이전의 이름이다.
+
 # ADR 0004: 저장소 — better-sqlite3 정본, 벡터는 어댑터 뒤(sqlite-vec 후보), 그래프 DB 없음
 
 - 날짜: 2026-11-21 / 상태: **잠정 — 배포처 검증 대기**

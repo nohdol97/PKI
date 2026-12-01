@@ -20,7 +20,12 @@ import type { HostSpawner } from "@pki/document-normalize";
 import type { Projections } from "@pki/knowledge-engine";
 import { JSONL_IMPORT_KIND } from "@pki/connector-sdk";
 import { BUILD_KIND, errorClass, log, type ScopeGrading } from "@pki/providers";
-import type { DerivativeRegistry, ScryptCost, SqlDriver } from "@pki/storage";
+import {
+  withDatabaseKey,
+  type DerivativeRegistry,
+  type ScryptCost,
+  type SqlDriver,
+} from "@pki/storage";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -58,6 +63,7 @@ import { revealPathOf } from "./local-reveal.ts";
 import { readLocalFilesSettings, type ApprovalTickets } from "./local-locations.ts";
 import { createBackupApi } from "./backup-api.ts";
 import { systemClock } from "./clock.ts";
+import { unlockDatabase } from "./database-unlock.ts";
 import { applyConfiguredScopes, bindConnectorScopes } from "./connector-scopes.ts";
 import { assertBoundAdaptersRegistered } from "./derivative-coverage.ts";
 import {
@@ -248,7 +254,6 @@ async function startBackend(
   options: BootOptions,
   holder: { restore?: RestoreRun },
 ): Promise<BootedBackend> {
-  if (options.databaseKey) throw new Error("not implemented: DBE-T1");
   const site = options.site ?? publicSite;
   // the policy before any file is opened: a name that is not implemented stops the start (I04-H2 ①)
   const policy = productScopePolicy(options.scopePolicy, site.scopePolicy);
@@ -258,9 +263,18 @@ async function startBackend(
     site,
     options.connectors ?? productConnectors(),
   );
+  // DBE-R6: the key first, before any other thing is done to the data folder: a refused start leaves it as it was
+  const unlocked = await unlockDatabase({
+    dataDir: options.dataDir,
+    keys: options.databaseKey,
+    build: BUILD_KIND,
+  });
+  // every database file of this start (canonical, vector index) opens with the key; plain only where unlock said so
+  const open =
+    unlocked.key === "plaintext" ? openSqlFile : withDatabaseKey(openSqlFile, unlocked.key);
   // H01-R11: a staged restore is swapped in before the database is opened
-  const restore = (holder.restore = applyPendingRestore(options.dataDir, openSqlFile));
-  const db = openCanonicalDb(options.dataDir);
+  const restore = (holder.restore = applyPendingRestore(options.dataDir, open));
+  const db = openCanonicalDb(options.dataDir, open);
   try {
     // RLD-R3: a restored database whose finish never ran is finished now, or the start stops (before the vectors go)
     adoptUnfinishedRestore(db, restore);
@@ -288,6 +302,7 @@ async function startBackend(
   if (!options.vectorIndexing || restore.applied)
     rmSync(join(options.dataDir, VECTORS_DIR), { recursive: true, force: true });
   const adapters = productAdapters(options.dataDir, {
+    open,
     ...(options.vectorIndexing ? { vectorIndexing: true } : {}),
   });
   if (options.vectorIndex) adapters.vectorIndex = options.vectorIndex;
@@ -504,6 +519,7 @@ async function startBackend(
     db,
     dataDirectory: options.dataDir,
     databaseFile: join(options.dataDir, CANONICAL_DB_FILE),
+    databaseKeyed: unlocked.key !== "plaintext",
     egress,
     secrets: options.secrets,
     calls,
@@ -522,7 +538,7 @@ async function startBackend(
     backup: createBackupApi({
       db,
       dataDir: options.dataDir,
-      open: openSqlFile,
+      open,
       vectorIndex: adapters.vectorIndex,
       tickets: localFiles.tickets,
       buildKind: options.localFiles?.typedPaths ? "development" : BUILD_KIND,

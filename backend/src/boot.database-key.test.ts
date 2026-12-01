@@ -1,7 +1,6 @@
 // DBE-C7, C7a, C8 (R5a, R6, R7, R8): a start that cannot unlock the database changes nothing in the data folder; a keyed
 // start on an empty profile encrypts the canonical file and the vector index and reports it. The real
-// `bootBackend` on real files with a key source double. Strict `it.fails` markers (DBE T0 scaffold, ADR 067):
-// DBE-T1 removes them.
+// `bootBackend` on real files with a key source double.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -68,7 +67,7 @@ async function refusedReason(
 }
 
 describe("a locked start (DBE-R6)", () => {
-  it.fails("DBE-C7 a locked start creates, changes and deletes nothing", async () => {
+  it("DBE-C7 a locked start creates, changes and deletes nothing", async () => {
     const missing = lockedProfile(
       "missing",
       () => writeFileSync(join(root, "missing", "pki.sqlite"), Buffer.alloc(4096, 0xa7)), // encrypted-looking
@@ -122,50 +121,44 @@ function hotJournalProfiles(): [string, string] {
 }
 
 describe("a start after a crash mid-write (DBE-R5a)", () => {
-  it.fails(
-    "DBE-C7a a hot journal does not lock the right key and is never played back with a wrong one",
-    async () => {
-      const [right, wrong] = hotJournalProfiles();
-      const beforeWrong = treeDigest(wrong);
-      const reason = await refusedReason(wrong, fakeKeySource({ state: "present", key: KEY_B }));
-      expect(["db-key-wrong", "db-unreadable"]).toContain(reason);
-      expect(treeDigest(wrong)).toEqual(beforeWrong);
+  it("DBE-C7a a hot journal does not lock the right key and is never played back with a wrong one", async () => {
+    const [right, wrong] = hotJournalProfiles();
+    const beforeWrong = treeDigest(wrong);
+    const reason = await refusedReason(wrong, fakeKeySource({ state: "present", key: KEY_B }));
+    expect(["db-key-wrong", "db-unreadable"]).toContain(reason);
+    expect(treeDigest(wrong)).toEqual(beforeWrong);
 
-      expect(await refusedReason(right, fakeKeySource({ state: "present", key: KEY_A }))).toBe(
-        "started",
-      );
-      expect(existsSync(join(right, "pki.sqlite-journal"))).toBe(false);
-      expect(booted?.db.all("SELECT name FROM sqlite_master WHERE name = 'dbe_probe'")).toEqual([]);
-    },
-  );
+    expect(await refusedReason(right, fakeKeySource({ state: "present", key: KEY_A }))).toBe(
+      "started",
+    );
+    expect(existsSync(join(right, "pki.sqlite-journal"))).toBe(false);
+    expect(booted?.db.all("SELECT name FROM sqlite_master WHERE name = 'dbe_probe'")).toEqual([]);
+  });
 });
 
 describe("a keyed start (DBE-R7, R8)", () => {
-  it.fails(
-    "DBE-C8 a keyed start encrypts the canonical file and the vector index and reports it",
-    async () => {
-      const dataDir = join(root, "fresh");
-      const embedder = new FakeEmbedder();
-      await embedder.prepare({ kind: "download" }, new AbortController().signal);
-      booted = await bootBackend({
-        dataDir,
-        token: TOKEN,
-        allowedOrigins: [],
-        secrets: NO_SECRET_STORE,
-        providers: [],
-        embedder,
-        vectorIndexing: true,
-        databaseKey: fakeKeySource("missing-then-create"),
-      });
-      expect(classifyDatabaseFile(join(dataDir, "pki.sqlite"))).toBe("encrypted");
-      expect(classifyDatabaseFile(join(dataDir, "vectors", "index.sqlite"))).toBe("encrypted");
-      const { port } = booted.server;
-      const settings = await send(port, routes.settings.path, {
-        host: `127.0.0.1:${port}`,
-        authorization: `Bearer ${TOKEN}`,
-      });
-      expect(settings.body).toMatchObject({ databaseEncryption: "applied" });
-      expect(plainHeaderFiles(dataDir)).toEqual([]);
-    },
-  );
+  it("DBE-C8 a keyed start encrypts the canonical file and the vector index and reports it", async () => {
+    const dataDir = join(root, "fresh");
+    const embedder = new FakeEmbedder();
+    await embedder.prepare({ kind: "download" }, new AbortController().signal);
+    booted = await bootBackend({
+      dataDir,
+      token: TOKEN,
+      allowedOrigins: [],
+      secrets: NO_SECRET_STORE,
+      providers: [],
+      embedder,
+      vectorIndexing: true,
+      databaseKey: fakeKeySource("missing-then-create"),
+    });
+    expect(classifyDatabaseFile(join(dataDir, "pki.sqlite"))).toBe("encrypted");
+    expect(classifyDatabaseFile(join(dataDir, "vectors", "index.sqlite"))).toBe("encrypted");
+    const { port } = booted.server;
+    const settings = await send(port, routes.settings.path, {
+      host: `127.0.0.1:${port}`,
+      authorization: `Bearer ${TOKEN}`,
+    });
+    expect(settings.body).toMatchObject({ databaseEncryption: "applied" });
+    expect(plainHeaderFiles(dataDir)).toEqual([]);
+  });
 });

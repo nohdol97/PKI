@@ -4,9 +4,9 @@ import { openBetterSqlite3 } from "./better-sqlite3-driver.ts";
 export const betterSqlite3Engine: SqlEngine = {
   open: openBetterSqlite3,
   exportCopy: () => {
-    throw new Error("not implemented: DBE-T1");
+    throw new Error("not implemented: DBE-T2");
   },
   openBytes: () => {
-    throw new Error("not implemented: DBE-T1");
+    throw new Error("not implemented: DBE-T3");
   },
 };

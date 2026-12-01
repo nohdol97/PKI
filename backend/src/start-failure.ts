@@ -3,6 +3,7 @@
 import { LedgerReapplyError } from "@pki/knowledge-engine";
 import { errorClass } from "@pki/providers";
 import { IdentityKeyMissingError, LedgerUnavailableError, RestoreMarkerError } from "@pki/storage";
+import { DatabaseLockedError } from "./database-locked.ts";
 import { UnregisteredAdapterError } from "./derivative-coverage.ts";
 import { RestoreStateError } from "./restore-boot.ts";
 import { ScopePolicyNotImplementedError, UnknownScopePolicyError } from "./scope-policy.ts";
@@ -20,7 +21,11 @@ export type StartFailureReason =
   | "restore-before-orphaned"
   | "restore-live-missing"
   | "restore-state-inconsistent"
-  | "restore-previous-unverified";
+  | "restore-previous-unverified"
+  | "db-key-missing"
+  | "db-key-unavailable"
+  | "db-key-wrong"
+  | "db-unreadable";
 
 const RESTORE_STATE_REASONS: readonly string[] = [
   "restore-before-orphaned",
@@ -55,6 +60,7 @@ function classify(error: unknown): StartFailureReport {
   if (error instanceof LedgerReapplyError) {
     return { type: "failed", reason: "ledger-reapply-failed", line: error.seq };
   }
+  if (error instanceof DatabaseLockedError) return { type: "failed", reason: error.code };
   if (error instanceof IdentityKeyMissingError)
     return { type: "failed", reason: "identity-key-missing" };
   if (error instanceof ScopePolicyNotImplementedError) {

@@ -11,6 +11,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { DatabaseKeyRead, DatabaseKeySource } from "@pki/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BACKEND_ENV_KEYS,
@@ -23,6 +24,12 @@ import {
 // Every test here starts real processes. Slowest test, 5 runs alone: 0.64 s ("gives every run its own token", which starts two backends one after the other); 10 runs with the machine
 // 3x oversubscribed (24 busy loops on 8 cores): 6.1 s (the same test, over the 5 s limit). 30 s is about 5x the loaded worst case.
 vi.setConfig({ testTimeout: 30_000 });
+
+/** The shell's key store with a key already stored: a source run is a production build and asks the shell for the database key (DBE-R4). */
+function memoryKey(): DatabaseKeySource {
+  const present: DatabaseKeyRead = { state: "present", key: new Uint8Array(32).fill(0x66) };
+  return { read: async () => present, create: async () => present };
+}
 
 const ENTRY = fileURLToPath(new URL("../../../backend/src/shell.ts", import.meta.url));
 const ORIGIN = "app://pki";
@@ -127,6 +134,7 @@ const start = () =>
     userData: "/u",
     scopePolicy: undefined,
     dataDir: join(dir, "data"),
+    databaseKey: memoryKey(),
     env: { ...process.env, PKI_CANARY_ENV: "leak" },
   });
 
@@ -172,6 +180,7 @@ describe("shell ↔ backend channel", () => {
       userData: "/u",
       scopePolicy: undefined,
       dataDir: join(dir, "data"),
+      databaseKey: memoryKey(),
       secrets: {
         available: async () => true,
         read: async () => ({ state: "present", value: canary }),
@@ -200,6 +209,7 @@ describe("shell ↔ backend channel", () => {
       userData: "/u",
       scopePolicy: undefined,
       dataDir: join(dir, "data"),
+      databaseKey: memoryKey(),
       secrets: {
         available: async () => true,
         read: async () => ({ state: "unavailable" }),
@@ -270,6 +280,7 @@ describe("shell ↔ backend channel", () => {
           userData: "/u",
           scopePolicy: undefined,
           dataDir: join(dir, "data"),
+          databaseKey: memoryKey(),
           secrets: {
             available: async () => true,
             read: async (name) => (

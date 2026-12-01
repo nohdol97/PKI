@@ -172,6 +172,8 @@ export interface ServerOptions {
   dataDirectory: string;
   /** The canonical file behind `db`, read to show its encryption state; absent for in-memory. */
   databaseFile?: string;
+  /** The canonical file was opened with the database key (DBE-R8); only then a file without the plain header is reported `applied`. */
+  databaseKeyed?: boolean;
   /** Consent and egress rules, the same instance the Broker asks (composition.ts). */
   egress: EgressControls;
   /** Asked for the presence (never the value) of the key Settings shows; default: none. */
@@ -677,7 +679,7 @@ function createHandlers(options: ServerOptions, preparations: Set<AbortControlle
     return {
       dataDirectory: options.dataDirectory,
       schemaVersion: schemaVersion(options.db),
-      databaseEncryption: databaseEncryption(options.databaseFile),
+      databaseEncryption: databaseEncryption(options.databaseFile, options.databaseKeyed),
       openaiCompatible: {
         baseUrl,
         model: readSetting(options.db, OPENAI_MODEL_SETTING) ?? null,

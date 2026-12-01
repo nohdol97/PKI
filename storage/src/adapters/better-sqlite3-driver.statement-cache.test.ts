@@ -1,6 +1,6 @@
 // AR-C1, AR-C2 (#233): the driver keeps a prepared statement per SQL text (capped), and a reused statement
 // still answers with the current schema.
-import Database from "better-sqlite3";
+import Database from "better-sqlite3-multiple-ciphers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openBetterSqlite3 } from "./better-sqlite3-driver.ts";
 

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { answerDatabaseKey } from "@pki/testkit";
 
 const ENTRY = fileURLToPath(new URL("./shell.ts", import.meta.url));
 const TOKEN = "n".repeat(43);
@@ -27,6 +28,7 @@ describe("the shell entry and the normalizer host's answers", () => {
     const exited = new Promise<number | null>((resolve) => proc.once("exit", resolve));
     const ready = new Promise<void>((resolve) =>
       proc.on("message", (m) => {
+        if (answerDatabaseKey(proc, m)) return;
         messages.push(m);
         resolve();
       }),

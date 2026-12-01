@@ -5,6 +5,7 @@ export {
   setOntologyStatusForTest,
   setStatusForTest,
 } from "./knowledge-status-seed.ts";
+export { answerDatabaseKey, SHELL_DATABASE_KEY } from "./database-key-answer.ts";
 export { canariesLeft, findCanaries, type CanaryHit } from "./canary-files.ts";
 export { sqlDriverContract, type ContractSqlDriver } from "./sql-driver.contract.ts";
 export { knowledgeEngineContract } from "./engine.contract.ts";

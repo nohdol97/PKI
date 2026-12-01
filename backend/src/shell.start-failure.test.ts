@@ -7,7 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { openCanonicalDb } from "./composition.ts";
+import { withDatabaseKey } from "@pki/storage";
+import { openCanonicalDb, openSqlFile } from "./composition.ts";
+
+// a source run is a production build: it asks the shell for the database key, and the profile is encrypted (DBE)
+const KEY = new Uint8Array(32).fill(0x55);
 
 const ENTRY = fileURLToPath(new URL("./shell.ts", import.meta.url));
 let dir: string;
@@ -20,7 +24,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 describe("start.identity-key-text: the shell's report of a refused start", () => {
   it("posts only the fixed reason when hashed sources lost the identity key", async () => {
     const data = join(dir, "data");
-    const db = openCanonicalDb(data);
+    const db = openCanonicalDb(data, withDatabaseKey(openSqlFile, KEY));
     db.run("INSERT INTO connector_instances (id, kind) VALUES ('c', 'k')");
     db.run(
       "INSERT INTO sources (connector_instance_id, namespace, external_id, identity_hashed) VALUES ('c', 'h', 'h', 1)",
@@ -33,7 +37,15 @@ describe("start.identity-key-text: the shell's report of a refused start", () =>
       stdio: ["ignore", "ignore", "ignore", "ipc"],
     });
     const messages: unknown[] = [];
-    proc.on("message", (m) => messages.push(m));
+    proc.on("message", (m: { type?: string; id?: number }) => {
+      if (m.type !== "db-key-request") return void messages.push(m);
+      proc.send({
+        type: "db-key",
+        id: m.id,
+        state: "present",
+        key: Buffer.from(KEY).toString("base64"),
+      });
+    });
     const exited = new Promise<number | null>((resolve) => proc.once("exit", resolve));
     proc.send({ type: "start", token: "k".repeat(43) });
     const code = await exited;
