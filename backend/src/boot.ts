@@ -134,6 +134,12 @@ export interface BootOptions {
   site?: SiteRegistration | undefined;
   /** Where the database key comes from (DBE-R4); absent only in development and test builds (DBE-D6). */
   databaseKey?: DatabaseKeySource | undefined;
+  /**
+   * Only `dev.ts` passes it (the browser development entry, no shell and no OS key): the key check then takes the
+   * development rules, so a profile without encrypted data starts plain (DBE-D6). Every other entry omits it, and
+   * a bundled build starts as production (`entries.swap.test.ts` holds that).
+   */
+  developmentEntry?: boolean | undefined;
   /** Fresh per run, handed over in-process by the entry. */
   token: string;
   allowedOrigins: readonly string[];
@@ -269,7 +275,7 @@ async function startBackend(
   const unlocked = await unlockDatabase({
     dataDir: options.dataDir,
     keys: options.databaseKey,
-    build: BUILD_KIND,
+    build: options.developmentEntry ? "development" : BUILD_KIND,
   });
   // every database file of this start (canonical, vector index) opens with the key; plain only where unlock said so
   const open =

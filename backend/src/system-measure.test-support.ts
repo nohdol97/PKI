@@ -13,6 +13,9 @@ import { arch, cpus, release, tmpdir, totalmem, type as osType } from "node:os";
 import { join, resolve } from "node:path";
 
 export const SCHEMA_VERSION = 1;
+/** The fixed synthetic database key the measured backend is started with (it plays the shell). */
+export const MEASURE_KEY = new Uint8Array(32).fill(0x66);
+
 export const STUB_PROVIDER_ID = "local-model";
 /** The line every stub answer quotes; every synthetic document holds it (D6). */
 export const STUB_QUOTE = "미리내 프로젝트의 완료 목표는 2026-12-05입니다";

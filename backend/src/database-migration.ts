@@ -23,7 +23,7 @@ export class DatabaseMigrationError extends Error {
 }
 
 /** The staged copy counts only while the marker says `staged`; an unreadable marker is the restore code's to refuse. */
-function stagedIsPending(dataDir: string): boolean {
+export function stagedIsPending(dataDir: string): boolean {
   try {
     return readPending(dataDir)?.state === "staged";
   } catch {

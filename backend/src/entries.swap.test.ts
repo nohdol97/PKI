@@ -3,7 +3,7 @@
 // and `vectorIndex`), so what keeps the product's Providers and embedder bound is
 // that dev.ts and shell-main.ts (the body of shell.ts) hand bootBackend a literal object with neither key and
 // nothing spread into it.
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -41,6 +41,20 @@ describe("entries pass no swap option (V01-R17)", () => {
   it.each(["dev.ts", "shell-main.ts"])("%s", (file) => {
     const source = readFileSync(resolve(import.meta.dirname, file), "utf8");
     expect(swapProblems(source)).toEqual([]);
+  });
+
+  // DBE-D6: only the browser development entry may ask for the development key rules; a bundled entry that did
+  // would start a production build on a plain database
+  it("only dev.ts passes developmentEntry", () => {
+    const sources = readdirSync(import.meta.dirname)
+      .filter((f) => f.endsWith(".ts") && !/\.(test|e2e)\.ts$/.test(f) && f !== "boot.ts")
+      .map((f) => [f, readFileSync(resolve(import.meta.dirname, f), "utf8")] as const)
+      .filter(([, source]) => source.includes("bootBackend({"));
+    const passing = sources
+      .filter(([, source]) => bootArguments(source).some((arg) => /\bdevelopmentEntry\b/.test(arg)))
+      .map(([f]) => f);
+    expect(sources.map(([f]) => f)).toContain("shell-main.ts");
+    expect(passing).toEqual(["dev.ts"]);
   });
 
   it("fails for an entry passing a replacement or spreading options in", () => {

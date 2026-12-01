@@ -49,6 +49,7 @@ function copyInto(source: SqlDriver, targetPath: string, protection: CopyProtect
   source.exec("PRAGMA foreign_keys = OFF");
   native.unsafeMode(true);
   let attached = false;
+  let failure: { error: unknown } | undefined;
   try {
     source.exec(
       `ATTACH DATABASE '${targetPath.replaceAll("'", "''")}' AS enc KEY ${keyLiteral(protection)}`,
@@ -81,12 +82,28 @@ function copyInto(source: SqlDriver, targetPath: string, protection: CopyProtect
     source.exec(`PRAGMA enc.user_version = ${Number(version)}`);
     source.exec(`PRAGMA enc.application_id = ${Number(application)}`);
     source.exec("COMMIT");
-  } finally {
-    if (native.inTransaction) source.exec("ROLLBACK");
-    if (attached) source.exec("DETACH DATABASE enc");
-    native.unsafeMode(false);
-    if (foreignKeys === 1) source.exec("PRAGMA foreign_keys = ON");
+  } catch (error) {
+    failure = { error };
   }
+  // the live connection is put back whatever fails on the way: every step runs, the first error is the one thrown
+  const attempt = (step: () => void) => {
+    try {
+      step();
+    } catch (error) {
+      failure ??= { error };
+    }
+  };
+  attempt(() => {
+    if (native.inTransaction) source.exec("ROLLBACK");
+  });
+  attempt(() => {
+    if (attached) source.exec("DETACH DATABASE enc");
+  });
+  attempt(() => native.unsafeMode(false));
+  attempt(() => {
+    if (foreignKeys === 1) source.exec("PRAGMA foreign_keys = ON");
+  });
+  if (failure) throw failure.error;
 }
 
 export const betterSqlite3Engine: SqlEngine = {

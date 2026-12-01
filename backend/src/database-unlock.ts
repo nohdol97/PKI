@@ -26,17 +26,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CANONICAL_DB_FILE, openSqlFile } from "./composition.ts";
 import { DatabaseLockedError } from "./database-locked.ts";
+import { stagedIsPending } from "./database-migration.ts";
 
 export { DatabaseLockedError, type DatabaseLockedCode } from "./database-locked.ts";
 
 export type ProfileState = "fresh" | "plaintext" | "encrypted";
 
-/** The files that can hold the user's canonical data, relative to the data folder. */
-const CANONICAL_SIDE_FILES = [
-  CANONICAL_DB_FILE,
-  BEFORE_RESTORE_FILE,
-  join(RESTORE_DIR, STAGED_FILE),
-] as const;
+/**
+ * The files that can hold the user's canonical data, relative to the data folder. The staged restore counts only
+ * while the marker says `staged`: a staging killed halfway leaves a torn file (and a hot journal) there, and a
+ * start must not take it for the user's data (it would read as a wrong key); the next staging or start clears it.
+ */
+function canonicalSideFiles(dataDir: string): string[] {
+  const files = [CANONICAL_DB_FILE, BEFORE_RESTORE_FILE];
+  if (stagedIsPending(dataDir)) files.push(join(RESTORE_DIR, STAGED_FILE));
+  return files;
+}
 
 /** One folder per key check in the OS temp folder: a copy of encrypted bytes, never of the data folder's plain text. */
 const PROBE_PREFIX = "pki-dbe-probe-";
@@ -44,7 +49,9 @@ const PROBE_PREFIX = "pki-dbe-probe-";
 const STALE_PROBE_MS = 5 * 60_000;
 
 export function profileState(dataDir: string): ProfileState {
-  const kinds = CANONICAL_SIDE_FILES.map((file) => classifyDatabaseFile(join(dataDir, file)));
+  const kinds = canonicalSideFiles(dataDir).map((file) =>
+    classifyDatabaseFile(join(dataDir, file)),
+  );
   if (kinds.includes("encrypted")) return "encrypted";
   return kinds.includes("plaintext") ? "plaintext" : "fresh";
 }
@@ -150,7 +157,7 @@ export async function unlockDatabase(input: {
   }
   if (profile === "encrypted") {
     removeStaleProbes();
-    for (const file of CANONICAL_SIDE_FILES) {
+    for (const file of canonicalSideFiles(dataDir)) {
       const path = join(dataDir, file);
       if (classifyDatabaseFile(path) === "encrypted") checkKey(open, path, key);
     }

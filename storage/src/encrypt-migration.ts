@@ -95,7 +95,7 @@ function verify(plain: SqlDriver, copy: SqlDriver): void {
   const ok = copy.all("PRAGMA integrity_check");
   if (ok.length !== 1 || ok[0]?.integrity_check !== "ok") fail();
   // a violation the original already had is the original's; the copy must not have more
-  if (copy.all("PRAGMA foreign_key_check").length !== plain.all("PRAGMA foreign_key_check").length)
+  if (copy.all("PRAGMA foreign_key_check").length > plain.all("PRAGMA foreign_key_check").length)
     fail();
   if (schemaOf(plain) !== schemaOf(copy)) fail();
   for (const table of tablesOf(plain)) {

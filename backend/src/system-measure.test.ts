@@ -6,6 +6,8 @@ import { join, resolve } from "node:path";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { withDatabaseKey } from "@pki/storage";
+import { openBetterSqlite3 } from "@pki/storage/adapters";
 import { openCanonicalDb } from "./composition.ts";
 import {
   assertNoFailedExtract,
@@ -15,6 +17,7 @@ import {
   idleConditionLine,
   resultPath,
   rssCaveat,
+  MEASURE_KEY,
   runMeasurement,
   SYSTEM_THRESHOLDS,
   validateResult,
@@ -42,7 +45,8 @@ describe("system-measure (H03-C2)", () => {
     run = await runMeasurement({
       ...SMALL,
       onBeforeCleanup: (dataDir) => {
-        const db = openCanonicalDb(dataDir);
+        // the measured backend ran with the fixed key of the child (system-measure.child.test-support.ts)
+        const db = openCanonicalDb(dataDir, withDatabaseKey(openBetterSqlite3, MEASURE_KEY));
         try {
           callRows = (db.all("SELECT count(*) AS n FROM provider_calls")[0] as { n: number }).n;
         } finally {

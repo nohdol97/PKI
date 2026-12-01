@@ -37,6 +37,8 @@ const { server, providers } = await bootBackend({
   token,
   allowedOrigins: values.origin,
   port: Number(values.port),
+  // no shell, no OS key here: a profile with no encrypted data starts plain (DBE-D6)
+  developmentEntry: true,
   secrets: envSecrets(process.env),
   scopePolicy: scopePolicyFromEnv(process.env),
   // the screens' path input exists only in development, never in a build (I02B-R37)
