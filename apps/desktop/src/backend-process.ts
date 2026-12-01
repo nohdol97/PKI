@@ -77,7 +77,8 @@ export type StartFailureReason =
   | "db-key-missing"
   | "db-key-unavailable"
   | "db-key-wrong"
-  | "db-unreadable";
+  | "db-unreadable"
+  | "db-migration-failed";
 
 /** A start the backend refused; `reason` is a fixed class it reported (I04-R7), never its message. */
 export class BackendStartError extends Error {
@@ -121,6 +122,7 @@ const FromBackend = z.discriminatedUnion("type", [
         "db-key-unavailable",
         "db-key-wrong",
         "db-unreadable",
+        "db-migration-failed",
       ])
       .optional(),
     line: z.int().positive().optional(),

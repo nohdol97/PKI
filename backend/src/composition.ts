@@ -116,9 +116,15 @@ import {
   type ScopePolicy,
   type OpenSqlDriver,
   type SqlDriver,
+  type SqlEngine,
   type UserDecisions,
 } from "@pki/storage";
-import { EmptyVectorIndex, openBetterSqlite3, SqliteVectorIndex } from "@pki/storage/adapters";
+import {
+  betterSqlite3Engine,
+  EmptyVectorIndex,
+  openBetterSqlite3,
+  SqliteVectorIndex,
+} from "@pki/storage/adapters";
 import { JSONL_IMPORT_KIND } from "@pki/connector-sdk";
 import { join } from "node:path";
 import {
@@ -658,6 +664,9 @@ export const CANONICAL_DB_FILE = "pki.sqlite";
 
 /** Opens a SQLite file with the product's driver, for code outside this composition point (the restore's journal check, H01-R11). */
 export const openSqlFile: OpenSqlDriver = openBetterSqlite3;
+
+/** The driver's engine (copy, bytes) for the start's plain-to-encrypted conversion (DBE-R13). */
+export const sqlEngine: SqlEngine = betterSqlite3Engine;
 
 /**
  * The product's Connector kinds: the site kinds, listed as not implemented (V01-R18), and `local-files`

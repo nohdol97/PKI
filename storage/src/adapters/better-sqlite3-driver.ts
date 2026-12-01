@@ -2,7 +2,16 @@ import Database from "better-sqlite3-multiple-ciphers";
 import { existsSync, rmSync } from "node:fs";
 import { assertDatabaseKey, DatabaseKeyError } from "../database-key.ts";
 import { classifyDatabaseFile } from "../database-encryption.ts";
-import type { OpenSqlDriver, SqlDriverOptions, SqlRow } from "../sql-driver.ts";
+import type { OpenSqlDriver, SqlDriver, SqlDriverOptions, SqlRow } from "../sql-driver.ts";
+
+/** The native connection behind each driver this adapter made: the engine's `exportCopy` needs it (DBE-R10). */
+const natives = new WeakMap<SqlDriver, { db: Database.Database; keyed: boolean }>();
+
+export function nativeConnection(
+  driver: SqlDriver,
+): { db: Database.Database; keyed: boolean } | undefined {
+  return natives.get(driver);
+}
 
 const blockingSleep = (ms: number) =>
   void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -85,7 +94,7 @@ export const openBetterSqlite3: OpenSqlDriver = (path, options = {}) => {
     statements.set(sql, prepared);
     return prepared;
   };
-  return {
+  const driver: SqlDriver = {
     exec: (sql) => void db.exec(sql),
     run: (sql, params = []) => {
       const { changes, lastInsertRowid } = statement(sql).run(...params);
@@ -127,4 +136,6 @@ export const openBetterSqlite3: OpenSqlDriver = (path, options = {}) => {
       db.close();
     },
   };
+  natives.set(driver, { db, keyed: hex !== undefined });
+  return driver;
 };

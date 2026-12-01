@@ -33,6 +33,7 @@ import {
   openCanonicalDb,
   openSqlFile,
   productAdapters,
+  sqlEngine,
   productServedVectorIndex,
   VECTORS_DIR,
   productCalls,
@@ -63,6 +64,7 @@ import { revealPathOf } from "./local-reveal.ts";
 import { readLocalFilesSettings, type ApprovalTickets } from "./local-locations.ts";
 import { createBackupApi } from "./backup-api.ts";
 import { systemClock } from "./clock.ts";
+import { encryptPlaintextProfile } from "./database-migration.ts";
 import { unlockDatabase } from "./database-unlock.ts";
 import { applyConfiguredScopes, bindConnectorScopes } from "./connector-scopes.ts";
 import { assertBoundAdaptersRegistered } from "./derivative-coverage.ts";
@@ -272,6 +274,11 @@ async function startBackend(
   // every database file of this start (canonical, vector index) opens with the key; plain only where unlock said so
   const open =
     unlocked.key === "plaintext" ? openSqlFile : withDatabaseKey(openSqlFile, unlocked.key);
+  // DBE-R13: a plain file of a previous version is made encrypted first, so what the restore and the open see is one
+  // format; a restore a previous version left pending is applied after this, never before it
+  if (unlocked.key !== "plaintext") {
+    encryptPlaintextProfile({ dataDir: options.dataDir, key: unlocked.key, engine: sqlEngine });
+  }
   // H01-R11: a staged restore is swapped in before the database is opened
   const restore = (holder.restore = applyPendingRestore(options.dataDir, open));
   const db = openCanonicalDb(options.dataDir, open);
