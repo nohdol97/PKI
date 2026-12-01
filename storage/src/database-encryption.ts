@@ -22,3 +22,11 @@ export function databaseEncryption(file: string | undefined): "not-applied" | "u
     closeSync(fd);
   }
 }
+
+/** `absent`: no file or a zero-byte one. */
+export type DatabaseFileKind = "absent" | "plaintext" | "encrypted";
+
+export function classifyDatabaseFile(path: string): DatabaseFileKind;
+export function classifyDatabaseFile(): DatabaseFileKind {
+  throw new Error("not implemented: DBE-T1");
+}

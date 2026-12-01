@@ -8,6 +8,7 @@ const blockingSleep = (ms: number) =>
 const STATEMENT_CACHE_LIMIT = 256;
 
 export const openBetterSqlite3: OpenSqlDriver = (path, options = {}) => {
+  if ("key" in options) throw new Error("not implemented: DBE-T1");
   const {
     busyTimeoutMs = 5000,
     commitRetryDelaysMs = [100, 400, 1600],

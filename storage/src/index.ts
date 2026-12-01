@@ -1,9 +1,13 @@
+export { DATABASE_KEY_BYTES } from "./sql-driver.ts";
 export type {
+  CopyProtection,
+  DatabaseKey,
   OpenSqlDriver,
   RunResult,
   SqlDriver,
   SqlRow,
   SqlDriverOptions,
+  SqlEngine,
   SqlValue,
   TransactionOptions,
 } from "./sql-driver.ts";
@@ -64,7 +68,21 @@ export {
 } from "./local-files.ts";
 export * from "./local-lifecycle.ts";
 export * from "./thread.ts";
-export { databaseEncryption } from "./database-encryption.ts";
+export {
+  classifyDatabaseFile,
+  databaseEncryption,
+  type DatabaseFileKind,
+} from "./database-encryption.ts";
+export { DatabaseKeyError, withDatabaseKey, type DatabaseKeyErrorCode } from "./database-key.ts";
+export {
+  ENCRYPTING_SUFFIX,
+  MigrationCrash,
+  MigrationError,
+  encryptPlaintextFile,
+  type MigrationErrorCode,
+  type MigrationHooks,
+  type MigrationStep,
+} from "./encrypt-migration.ts";
 export * from "./backup.ts";
 export {
   BACKUP_EXTENSION,
