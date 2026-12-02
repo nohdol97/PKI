@@ -12,6 +12,7 @@ import { EXAMPLE_SCOPE_MARKER } from "@pki/contracts";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   bundle,
+  bundleLog,
   DEVELOPMENT_EXCEPTION_MARKERS,
   forbiddenReason,
   REPLACEMENTS,
@@ -185,6 +186,30 @@ describe("build check", () => {
     expect(
       forbiddenReason(join(REPO_ROOT, "packages/document-normalize/src/host.ts")),
     ).toBeUndefined();
+  });
+
+  it("lets a timing diagnostic through and fails every other warning (V01 spec T10 7)", () => {
+    const passed: [string, string | undefined][] = [];
+    const onLog = bundleLog("entry.ts");
+    const handler = (level: string, log: string | { code?: string }) =>
+      void passed.push([level, typeof log === "string" ? log : log.code]);
+    // Rolldown reports a slow plugin hook this way (seen on Windows: pki-production-modules' resolveId)
+    onLog("warn", { code: "PLUGIN_TIMINGS", message: "resolveId took long" }, handler);
+    expect(passed).toEqual([["warn", "PLUGIN_TIMINGS"]]);
+    for (const code of ["UNRESOLVED_IMPORT", "EVAL", undefined]) {
+      expect(() =>
+        onLog("warn", { ...(code ? { code } : {}), message: `a ${code} warning` }, handler),
+      ).toThrow(`bundle entry.ts: a ${code} warning`);
+    }
+    expect(passed).toHaveLength(1);
+  });
+
+  it("still fails a real bundle with an unresolved import", async () => {
+    const entry = join(out, `unresolved-${++seq}.ts`);
+    writeFileSync(entry, 'import "pki-no-such-package-zz";\n');
+    await expect(
+      bundle({ input: entry, outFile: join(out, "unresolved.mjs"), buildKind: "production" }),
+    ).rejects.toThrow(/pki-no-such-package-zz/);
   });
 
   it("fails a bundle that reaches the normalizer's time-bomb inputs", async () => {
