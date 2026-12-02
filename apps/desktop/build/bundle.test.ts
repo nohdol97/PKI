@@ -209,7 +209,7 @@ describe("build check", () => {
     writeFileSync(entry, 'import "pki-no-such-package-zz";\n');
     await expect(
       bundle({ input: entry, outFile: join(out, "unresolved.mjs"), buildKind: "production" }),
-    ).rejects.toThrow(/pki-no-such-package-zz/);
+    ).rejects.toThrow(/bundle \S+unresolved-\d+\.ts: .*UNRESOLVED_IMPORT.*pki-no-such-package-zz/);
   });
 
   it("fails a bundle that reaches the normalizer's time-bomb inputs", async () => {

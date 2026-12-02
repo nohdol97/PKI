@@ -23,7 +23,6 @@ export const EXTERNAL_PACKAGES = [
   "@huggingface/transformers",
 ] as const;
 
-/** Source-run module → the module bundled in its place (repository paths). */
 /** Warnings about how long the build took, not about what it produced: shown, never a failure. */
 const DIAGNOSTIC_WARNINGS: ReadonlySet<string> = new Set(["PLUGIN_TIMINGS"]);
 
@@ -40,6 +39,7 @@ export function bundleLog(input: string): NonNullable<InputOptions["onLog"]> {
   };
 }
 
+/** Source-run module → the module bundled in its place (repository paths). */
 export const REPLACEMENTS: Readonly<Record<string, string>> = {
   "apps/desktop/src/layout.ts": "apps/desktop/src/layout.production.ts",
   "backend/src/shell-options.ts": "backend/src/shell-options.production.ts",
