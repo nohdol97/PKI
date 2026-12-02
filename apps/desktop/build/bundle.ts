@@ -10,7 +10,7 @@
 // by path, not only by the `*.test`/`*.e2e` file-name rule. A package under node_modules that is
 // native code (a binding.gyp, a prebuilds/ folder or a .node file) fails the build too: it would
 // otherwise be bundled without its binary and fall silently to whatever code is left (I05-R17).
-import { rolldown, type Plugin } from "rolldown";
+import { rolldown, type InputOptions, type Plugin } from "rolldown";
 import { existsSync, readdirSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { join, relative, resolve, sep } from "node:path";
@@ -22,6 +22,22 @@ export const EXTERNAL_PACKAGES = [
   "better-sqlite3-multiple-ciphers",
   "@huggingface/transformers",
 ] as const;
+
+/** Warnings about how long the build took, not about what it produced: shown, never a failure. */
+const DIAGNOSTIC_WARNINGS: ReadonlySet<string> = new Set(["PLUGIN_TIMINGS"]);
+
+/**
+ * The bundle's log handler: a warning is a build failure (an unresolved import or an eval must not
+ * ship quietly), except a timing diagnostic, which a slow machine raises without the output changing.
+ */
+export function bundleLog(input: string): NonNullable<InputOptions["onLog"]> {
+  return (level, log, handler) => {
+    if (level === "warn" && !(log.code !== undefined && DIAGNOSTIC_WARNINGS.has(log.code))) {
+      throw new Error(`bundle ${input}: ${log.message}`);
+    }
+    handler(level, log);
+  };
+}
 
 /** Source-run module → the module bundled in its place (repository paths). */
 export const REPLACEMENTS: Readonly<Record<string, string>> = {
@@ -178,11 +194,7 @@ export async function bundle(options: BundleOptions): Promise<{ modules: string[
         ? {}
         : { define: { "import.meta.PKI_BUILD_KIND": JSON.stringify(options.buildKind) } },
     plugins: [productionModules(options.allowTestOnly ?? [])],
-    onLog(level, log, handler) {
-      // a warning is a build failure: an unresolved import or an eval must not ship quietly
-      if (level === "warn") throw new Error(`bundle ${options.input}: ${log.message}`);
-      handler(level, log);
-    },
+    onLog: bundleLog(options.input),
   });
   try {
     const { output } = await build.write({
