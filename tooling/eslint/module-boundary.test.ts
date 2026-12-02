@@ -129,7 +129,7 @@ describe("repository lint config enforces module-boundary", () => {
   describe("inline ESLint configuration", () => {
     /** An import of another package's file by path, written as a relative specifier from `file`. */
     const reach = (file: string, target: string) =>
-      `import { x } from "${relative(dirname(join(repoRoot, file)), join(repoRoot, target))}";\nexport { x };\n`;
+      `import { x } from "${relative(dirname(join(repoRoot, file)), join(repoRoot, target)).replaceAll("\\", "/")}";\nexport { x };\n`;
     // every package name a file below could belong to (the root's, when the fork folders do not exist), with the
     // file's own path in its package (an entry names one file), so the option would open the import if it took effect
     const allowList = [

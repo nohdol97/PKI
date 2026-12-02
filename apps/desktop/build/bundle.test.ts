@@ -473,10 +473,10 @@ describe("runtime packages", () => {
       "/app/node_modules",
     );
     expect(plan.map((p) => [p.name, p.version, p.dest])).toEqual([
-      ["a", "1.0.0", "/app/node_modules/a"],
-      ["c", "1.0.0", "/app/node_modules/c"],
-      ["b", "1.0.0", "/app/node_modules/b"],
-      ["c", "2.0.0", "/app/node_modules/b/node_modules/c"],
+      ["a", "1.0.0", join("/app/node_modules", "a")],
+      ["c", "1.0.0", join("/app/node_modules", "c")],
+      ["b", "1.0.0", join("/app/node_modules", "b")],
+      ["c", "2.0.0", join("/app/node_modules", "b", "node_modules", "c")],
     ]);
     expect(plan.every((p) => p.license === "MIT")).toBe(true);
   });

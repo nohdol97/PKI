@@ -132,7 +132,7 @@ export function publicReferenceProblems(root: string): string[] {
       if (file.endsWith("/tsconfig.json")) {
         const references = (readJson(join(root, file))["references"] ?? []) as { path: string }[];
         for (const { path } of references) {
-          if (relative(root, join(root, dir, path)) === EXAMPLE_DIR) {
+          if (relative(root, join(root, dir, path)).replaceAll("\\", "/") === EXAMPLE_DIR) {
             problems.push(`${file} references ${path}`);
           }
         }
