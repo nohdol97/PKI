@@ -18,6 +18,7 @@ import {
   type MigrationHooks,
 } from "./encrypt-migration.ts";
 import { searchKeyword } from "./keyword-search.ts";
+import type { SqlEngine } from "./sql-driver.ts";
 
 let dir: string;
 let path: string;
@@ -38,6 +39,27 @@ function found(file: string, marker: string): number {
     return searchKeyword(db, marker).length;
   } finally {
     db.close();
+  }
+}
+
+/** The engine with a copy that lost one row, so verification fails (DBE-R11). */
+const lossyEngine = () =>
+  spyEngine(betterSqlite3Engine, (copy) => {
+    const db = openBetterSqlite3(copy, { key: KEY_A });
+    try {
+      db.run("DELETE FROM source_versions WHERE id = (SELECT min(id) FROM source_versions)");
+    } finally {
+      db.close();
+    }
+  });
+
+/** The `MigrationError` code a migration through `engine` throws, or what else happened. */
+function migrationErrorCode(engine: SqlEngine): string {
+  try {
+    migrate(undefined, engine);
+    return "no error";
+  } catch (error) {
+    return error instanceof MigrationError ? error.code : `other: ${String(error)}`;
   }
 }
 
@@ -70,24 +92,38 @@ describe("encryptPlaintextFile (DBE-R10..R12)", () => {
   it("DBE-C11 a copy that differs is discarded and the original kept", () => {
     seedCanonical(path, MARK_A);
     const original = sha(path);
-    const lossy = spyEngine(betterSqlite3Engine, (copy) => {
-      const db = openBetterSqlite3(copy, { key: KEY_A });
-      try {
-        db.run("DELETE FROM source_versions WHERE id = (SELECT min(id) FROM source_versions)");
-      } finally {
-        db.close();
-      }
-    });
-    let code: string;
-    try {
-      migrate(undefined, lossy);
-      code = "no error";
-    } catch (error) {
-      code = error instanceof MigrationError ? error.code : `other: ${String(error)}`;
-    }
-    expect(code).toBe("verify-failed");
+    expect(migrationErrorCode(lossyEngine())).toBe("verify-failed");
     expect(sha(path)).toBe(original);
     expect(existsSync(`${path}${ENCRYPTING_SUFFIX}`)).toBe(false);
+  });
+
+  it("DBE-C11 the work file's connection is closed before the work file is removed", () => {
+    // Windows refuses to delete a file a connection still holds (EPERM), so the order is the behaviour
+    seedCanonical(path, MARK_A);
+    const work = `${path}${ENCRYPTING_SUFFIX}`;
+    const workClosedWhileOnDisk: boolean[] = [];
+    const lossy = lossyEngine();
+    const recording: SqlEngine = {
+      ...lossy,
+      open(file, options) {
+        const db = lossy.open(file, options);
+        if (file !== work) return db;
+        return {
+          ...db,
+          exec: (sql) => db.exec(sql),
+          run: (sql, params) => db.run(sql, params),
+          all: (sql, params) => db.all(sql, params),
+          transaction: (fn, opts) => db.transaction(fn, opts),
+          close() {
+            workClosedWhileOnDisk.push(existsSync(work));
+            db.close();
+          },
+        };
+      },
+    };
+    expect(migrationErrorCode(recording)).toBe("verify-failed");
+    expect(workClosedWhileOnDisk).toEqual([true]);
+    expect(existsSync(work)).toBe(false);
   });
 
   it("DBE-C12 a hot journal is rolled back in plaintext before the copy", () => {
