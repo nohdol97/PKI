@@ -149,6 +149,9 @@ export function encryptPlaintextFile(input: {
       copy = engine.open(work, { key });
       verify(plain, copy);
     } catch (error) {
+      // Windows refuses to delete a file an open connection holds (EPERM): close before removing
+      copy?.close();
+      copy = undefined;
       removeWork(work);
       throw error instanceof MigrationError
         ? error
