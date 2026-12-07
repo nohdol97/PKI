@@ -71,6 +71,8 @@ export interface EvidenceSourceView {
     latestVersion: number;
     title: string;
     body: string;
+    /** GRA-R10: the source's owner key. */
+    owner: string;
   };
 }
 
@@ -199,8 +201,10 @@ export function readEvidenceSource(
   const row = db.all(
     `SELECT e.id, e.quote, e.start_offset, e.end_offset, v.id AS version_id, v.version,
        v.title, v.body, v.blocks, v.meta,
-       (SELECT max(version) FROM source_versions WHERE source_id = v.source_id) AS latest
+       (SELECT max(version) FROM source_versions WHERE source_id = v.source_id) AS latest,
+       COALESCE(s.owner_group_id, 'personal') AS owner
      FROM evidence e JOIN source_versions v ON v.id = e.source_version_id
+       JOIN sources s ON s.id = v.source_id
      WHERE e.id = ?`,
     [evidenceId],
   )[0];
@@ -218,6 +222,7 @@ export function readEvidenceSource(
       latestVersion: row.latest as number,
       title: row.title as string,
       body: row.body as string,
+      owner: row.owner as string,
     },
   };
 }

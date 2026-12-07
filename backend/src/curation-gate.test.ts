@@ -155,7 +155,7 @@ describe("curation.gate (X02B-C2)", () => {
     const open_ = await call("exploreItems", { query: "별칭" });
     seen.push(open_.body);
     expect(routes.exploreItems.response.parse(open_.body).items).toEqual([
-      { id: shown, type: "Project", name: "보이는 항목", alias: "공개별칭" },
+      { id: shown, type: "Project", name: "보이는 항목", alias: "공개별칭", owners: [] },
     ]);
     const text = JSON.stringify([seen, logged]);
     for (const canary of [CANARY_DENIED, CANARY_DELETED]) expect(text).not.toContain(canary);

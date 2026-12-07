@@ -95,6 +95,7 @@ import {
   rootOf,
   schemaVersion,
   writeSetting,
+  withOwner,
   type DerivativeRegistry,
   type OntologyActionOutcome,
   type OntologyChange,
@@ -918,7 +919,12 @@ function createHandlers(options: ServerOptions, preparations: Set<AbortControlle
         ? options.instanceImporter(instanceId, content)
         : { error: "connector-unavailable" },
     sources: async () => ({ sources: gate.sources() }),
-    searchSources: async (input) => ({ sources: gate.searchSources(input.query) }),
+    searchSources: async (input) => ({
+      sources: (input.owner === undefined
+        ? gate
+        : createReadGate(options.db, withOwner(registry, input.owner))
+      ).searchSources(input.query),
+    }),
     // V02-R12: the user's deletion; until an explicit lift (none in V02) nothing brings it back
     // The request names the source's whole identity (I01-R8), as the listing shows it.
     deleteSource: async ({ connectorId, namespace, externalId }) => {

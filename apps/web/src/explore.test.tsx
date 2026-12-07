@@ -232,7 +232,7 @@ describe("이웃과 타임라인 (X02-C3a ③~⑤)", () => {
       <ItemList
         state={{
           status: "ready",
-          items: [{ id: 1, type: "Project", name: "미리내", alias: "<i>별칭</i>" }],
+          items: [{ id: 1, type: "Project", name: "미리내", alias: "<i>별칭</i>", owners: [] }],
           next: null,
           query: "별",
         }}
@@ -264,7 +264,14 @@ describe("근거 보기 (R6 ④)", () => {
       start: 0,
       end: 1,
       locator: null,
-      sourceVersion: { id: 3, version: 1, latestVersion: 2, title: "t", body: "qq" },
+      sourceVersion: {
+        id: 3,
+        version: 1,
+        latestVersion: 2,
+        title: "t",
+        body: "qq",
+        owner: "personal",
+      },
     };
     const { api, calls } = fake({
       graphTrace: () => ({
@@ -357,7 +364,15 @@ describe("늦은 응답 (X02F-C4)", () => {
         const { query, after } = request as { query?: string; after?: number };
         if (after !== undefined) return slow.promise;
         return {
-          items: [{ id: query === "새" ? 7 : 1, type: "Project", name: query ?? "", alias: null }],
+          items: [
+            {
+              id: query === "새" ? 7 : 1,
+              type: "Project",
+              name: query ?? "",
+              alias: null,
+              owners: [],
+            },
+          ],
           next: query === "새" ? null : 1,
         };
       },
@@ -370,7 +385,10 @@ describe("늦은 응답 (X02F-C4)", () => {
     session.more(first);
     session.search("새");
     await flush();
-    slow.settle({ items: [{ id: 2, type: "Project", name: "옛 뒤", alias: null }], next: null });
+    slow.settle({
+      items: [{ id: 2, type: "Project", name: "옛 뒤", alias: null, owners: [] }],
+      next: null,
+    });
     await flush();
     const last = seen.lists.at(-1) as ListState & { status: "ready" };
     expect(last.items.map((i) => i.id)).toEqual([7]);
@@ -478,8 +496,8 @@ describe("탐색 목록과 상세 칸 (UI01)", () => {
         state={{
           status: "ready",
           items: [
-            { id: 1, type: "Project", name: "미리내", alias: "<i>별칭</i>" },
-            { id: 2, type: "System", name: "물결 API", alias: null },
+            { id: 1, type: "Project", name: "미리내", alias: "<i>별칭</i>", owners: [] },
+            { id: 2, type: "System", name: "물결 API", alias: null, owners: [] },
           ],
           next: null,
           query: "",

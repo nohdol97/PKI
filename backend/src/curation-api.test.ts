@@ -100,11 +100,15 @@ describe("curation.api (X02B-C1)", () => {
     const byAlias = routes.exploreItems.response.parse(
       (await call("exploreItems", { query: "파도" })).body,
     );
-    expect(byAlias.items).toEqual([{ id: wave, type: "Project", name: "물결", alias: "파도타기" }]);
+    expect(byAlias.items).toEqual([
+      { id: wave, type: "Project", name: "물결", alias: "파도타기", owners: [] },
+    ]);
     const byName = routes.exploreItems.response.parse(
       (await call("exploreItems", { query: "물결" })).body,
     );
-    expect(byName.items).toEqual([{ id: wave, type: "Project", name: "물결", alias: null }]);
+    expect(byName.items).toEqual([
+      { id: wave, type: "Project", name: "물결", alias: null, owners: [] },
+    ]);
     expect(
       routes.exploreItems.response.parse((await call("exploreItems", { query: "기각된" })).body)
         .items,

@@ -4,6 +4,7 @@
 // their own: each function here runs in one. What the user may see is the caller's question (`visible`).
 import { randomUUID } from "node:crypto";
 import { PERSONAL_OWNER, type OwnerGroupError } from "@pki/contracts";
+import type { DerivativeRegistry, SourceVersionRef } from "./derivatives.ts";
 import type { SqlDriver } from "./sql-driver.ts";
 
 export interface OwnerGroupRow {
@@ -237,4 +238,33 @@ export function recordDirectoryFailure(db: SqlDriver, reason: DirectoryFailure):
      ON CONFLICT (id) DO UPDATE SET directory_state = 'unavailable', reason = excluded.reason`,
     [reason],
   );
+}
+
+/**
+ * GRA-R10: the owner keys of the sources a lineage names, without repeats: personal first, then the group ids
+ * in order. A source that is gone counts for nothing.
+ */
+export function ownersOfVersions(db: SqlDriver, versions: readonly SourceVersionRef[]): string[] {
+  const keys = new Set<string>();
+  for (const sourceId of new Set(versions.map((v) => v.sourceId))) {
+    const owner = ownerOfSource(db, sourceId);
+    if (owner !== undefined) keys.add(owner);
+  }
+  return [...keys].sort((a, b) =>
+    a === PERSONAL_OWNER ? -1 : b === PERSONAL_OWNER ? 1 : a < b ? -1 : a > b ? 1 : 0,
+  );
+}
+
+/**
+ * GRA-R11, D5: the registry with `visible` narrowed to rows whose lineage holds a source of `owner`. The scope
+ * verdict runs first and is never widened: a row the registry hides stays hidden, whatever its owner.
+ */
+export function withOwner(registry: DerivativeRegistry, owner: string): DerivativeRegistry {
+  return {
+    ...registry,
+    visible: (db, refs, purpose) =>
+      registry
+        .visible(db, refs, purpose)
+        .filter((ref) => ownersOfVersions(db, registry.lineage(db, ref)).includes(owner)),
+  };
 }

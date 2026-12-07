@@ -50,6 +50,7 @@ import {
   CreateOwnerGroupRequestSchema,
   CreateOwnerGroupResponseSchema,
   OWNER_GROUP_ERRORS,
+  OwnerKeySchema,
   OwnerGroupsResponseSchema,
   OwnerSourcesRequestSchema,
   RemoveOwnerGroupRequestSchema,
@@ -304,6 +305,8 @@ const SourceSummarySchema = z.object({
   namespace: z.string(),
   externalId: z.string(),
   title: z.string(),
+  /** GRA-R10: "personal" or the group id that owns the source. */
+  owner: OwnerKeySchema,
 });
 export const SourceListResponseSchema = z.object({ sources: z.array(SourceSummarySchema) });
 export type SourceSummary = z.infer<typeof SourceSummarySchema>;
@@ -318,7 +321,11 @@ export const SourcePageResponseSchema = SourceListResponseSchema.extend({
   next: z.int().positive().nullable(),
 });
 
-export const SourceSearchRequestSchema = z.strictObject({ query: z.string().min(1).max(200) });
+export const SourceSearchRequestSchema = z.strictObject({
+  query: z.string().min(1).max(200),
+  /** GRA-R11: only the originals of this owner key; absent: all. */
+  owner: OwnerKeySchema.optional(),
+});
 
 /**
  * The Sources screen's delete request (V02-R12): every version of the source is
@@ -790,6 +797,7 @@ export const EvidenceSourceResponseSchema = z.object({
     latestVersion: z.int().positive(),
     title: z.string(),
     body: z.string(),
+    owner: OwnerKeySchema,
   }),
 });
 export type EvidenceSource = z.infer<typeof EvidenceSourceResponseSchema>;
