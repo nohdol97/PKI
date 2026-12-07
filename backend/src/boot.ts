@@ -119,6 +119,7 @@ import {
 } from "./restore-boot.ts";
 import { productScopePolicy } from "./scope-policy.ts";
 import { startServer, type RunningServer } from "./server.ts";
+import { syncOwnerGroupDirectory } from "./owner-groups-api.ts";
 import { publicSite, resolveSiteRegistration, type SiteRegistration } from "./site-registration.ts";
 
 export interface BootOptions {
@@ -547,6 +548,7 @@ async function startBackend(
     }),
     entries,
     registry,
+    ...(site.ownerGroups ? { ownerGroupDirectory: site.ownerGroups } : {}),
     localLocations: localFiles.locations,
     backup: createBackupApi({
       db,
@@ -582,6 +584,12 @@ async function startBackend(
   ensureNotifySchedules(scheduler); // P02-R3: the notification job's three periods
   const collectors = startCollectorUpkeep({ db, manager: connectors, scheduler, runner });
   scheduler.start();
+  // GRA-R7: the group directory is asked once after the start; the start does not wait and a failure does not stop it
+  if (site.ownerGroups) {
+    void syncOwnerGroupDirectory(db, site.ownerGroups, () =>
+      new Date(clock.now()).toISOString(),
+    ).catch((error) => log("owner-groups-directory-error", { error: errorClass(error) }));
+  }
   const revealGate = createReadGate(db, registry);
   return {
     server: {

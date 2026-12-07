@@ -89,6 +89,7 @@ export {
   type MigrationStep,
 } from "./encrypt-migration.ts";
 export * from "./backup.ts";
+export * from "./owner-groups.ts";
 export {
   BACKUP_EXTENSION,
   BackupFileError,

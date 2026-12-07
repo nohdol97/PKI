@@ -224,3 +224,4 @@ T1은 정본의 마이그레이션을 담는다. 있던 자료를 바꾸지 않�
 |---|---|---|
 | 2026-12-07 | 초안 작성 | 사용자 요청: 그룹별 자산 탭과 프로그램 전체 활용 |
 | 2026-12-07 | 확정, 머지 규칙 5 판단 기록 | 오케스트레이터가 잠정 결정을 검토해 확정(§13-0) |
+| 2026-12-07 | T1 구현 메모: 다섯 오류 코드는 공용 `ErrorResponse`의 코드로 응답한다(409 `site-managed`·`group-inactive`·`name-taken`, 404 `group-unknown`, 400 `name-invalid`). 디렉터리가 등록됐고 아직 한 번도 답하지 않았으면 `directory`는 `unavailable`·`directory-failed`·`syncedAt: null`이다. 인스턴스 기본값은 `sources` 삽입 트리거로 모든 삽입 길에 적용한다 | 구현 중 정한 최소 선택 |

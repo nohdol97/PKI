@@ -611,6 +611,7 @@ describe("site.example-registration", () => {
 | `scopeGrading` | 접근 범위 → 데이터 등급 매핑(site-setup S08) | `publicScopeGrading` |
 | `scopePolicy` | 접근 범위 정책(site-setup S21). 있으면 설치본은 언제나 이 정책을 쓴다 | 공용 기본 정책 |
 | `connectorScopes` | 인스턴스마다의 접근 범위(site-setup S18) | 모든 인스턴스가 알 수 없음 |
+| `ownerGroups` | 그룹 디렉터리 `{ memberships(): Promise<{id, name}[]> }`: 이 PC의 사용자가 지금 속한 그룹(site-setup S50). 시작이 끝난 뒤 한 번과 「그룹 자산」의 "새로 고침"마다 불린다. 거절·예외·10초 넘김은 `directory-failed`, 모양이 틀리면 `directory-invalid`로 알리고 저장된 그룹은 그대로 둔다. 등록이 읽은 글은 로그에 싣지 않는다 | 없음: 사용자가 로컬 그룹을 만들어 쓴다 |
 
 **이름과 인스턴스의 규칙.**
 

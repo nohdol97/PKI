@@ -126,6 +126,8 @@ import {
 } from "./insight-view.ts";
 import { createReadGate, defaultReadRegistry } from "./read-gate.ts";
 import { createFeedbackApi } from "./feedback-api.ts";
+import { createOwnerGroupsApi } from "./owner-groups-api.ts";
+import type { OwnerGroupDirectory } from "./site-registration.ts";
 import { createNotifyRead } from "./notify-read.ts";
 import { createLintReads } from "./lint-read.ts";
 import { createExploreReads } from "./explore-read.ts";
@@ -196,6 +198,8 @@ export interface ServerOptions {
   importer?: JsonlImporter;
   /** The location API (composition.ts `productLocalFiles`); without it its routes answer connector-unavailable. */
   localLocations?: LocalLocations;
+  /** The registration's group directory (GRA-R7); without it the owner-group routes manage local groups. */
+  ownerGroupDirectory?: OwnerGroupDirectory;
   /** The local import API's importer (composition.ts productInstanceImporter); without it the route answers connector-unavailable. */
   instanceImporter?: InstanceImporter;
   /**
@@ -270,6 +274,12 @@ export const errorStatus: Partial<Record<ErrorResponse["error"], number>> = {
   "count-mismatch": 409,
   "not-lifted": 409,
   "ledger-degraded": 409,
+  // GRA: the owner-group refusals
+  "site-managed": 409,
+  "group-inactive": 409,
+  "name-taken": 409,
+  "group-unknown": 404,
+  "name-invalid": 400,
 };
 
 /** Provisional: below the Broker's 120 s ceiling, long enough for a CLI to start. */
@@ -842,6 +852,12 @@ function createHandlers(options: ServerOptions, preparations: Set<AbortControlle
             elementKind: c.elementKind as NonNullable<typeof c.elementKind>,
           };
   const serverTime = () => new Date(options.now?.() ?? Date.now()).toISOString();
+  const ownerGroups = createOwnerGroupsApi({
+    db: options.db,
+    registry,
+    directory: options.ownerGroupDirectory,
+    now: serverTime,
+  });
   /**
    * One user action on an element, in one transaction with the visibility check: the id's one
    * not-found is answered before the action, so the action never meets an absent element.
@@ -1239,6 +1255,15 @@ function createHandlers(options: ServerOptions, preparations: Set<AbortControlle
     lint: async () => lint.list(),
     lintDecide: async (request) => lint.decide(request, serverTime()),
     lintReport: async (request) => lint.report(request, serverTime()),
+    // GRA: owner groups; the label of an original, not an access rule
+    ownerGroups: async () => ownerGroups.list(),
+    refreshOwnerGroups: async () => ownerGroups.refresh(),
+    createOwnerGroup: async (request) => ownerGroups.create(request),
+    renameOwnerGroup: async (request) => ownerGroups.rename(request),
+    removeOwnerGroup: async (request) => ownerGroups.remove(request),
+    assignOwner: async (request) => ownerGroups.assign(request),
+    setInstanceOwner: async (request) => ownerGroups.setInstance(request),
+    ownerSources: async (request) => ownerGroups.sources(request),
     // P03-R14: feedback; a hidden or absent target answers `not-found`
     feedbackList: async () => feedback.list(),
     feedbackRecord: async (request) => feedback.record(request, serverTime()),

@@ -1916,6 +1916,37 @@ const v33: Migration = (db) => {
   `);
 };
 
+// GRA-R1: who an original belongs to. `owner_groups` names the groups (a local one the user made, a site one
+// the fork's directory gave); `sources.owner_group_id` is the one owner key of an original, NULL for personal;
+// `connector_instances.owner_group_id` is the default of its new originals, which the trigger copies at insert so
+// that every path making a source row (three of them) takes it. `owner_group_state` is the directory's last
+// result. Additive: no existing row changes, every old original and instance stays personal.
+const v34: Migration = (db) => {
+  db.exec(`
+    CREATE TABLE owner_groups (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      origin TEXT NOT NULL CHECK (origin IN ('local', 'site')),
+      state TEXT NOT NULL CHECK (state IN ('active', 'inactive')),
+      created_at TEXT NOT NULL
+    );
+    ALTER TABLE sources ADD COLUMN owner_group_id TEXT REFERENCES owner_groups (id);
+    ALTER TABLE connector_instances ADD COLUMN owner_group_id TEXT REFERENCES owner_groups (id);
+    CREATE TABLE owner_group_state (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      directory_state TEXT NOT NULL,
+      reason TEXT,
+      synced_at TEXT
+    );
+    CREATE TRIGGER sources_default_owner AFTER INSERT ON sources WHEN NEW.owner_group_id IS NULL
+    BEGIN
+      UPDATE sources SET owner_group_id =
+        (SELECT owner_group_id FROM connector_instances WHERE id = NEW.connector_instance_id)
+      WHERE id = NEW.id;
+    END;
+  `);
+};
+
 /** Index i holds the migration that brings the schema to version i + 1. */
 export const migrations: readonly Migration[] = [
   v1,
@@ -1951,6 +1982,7 @@ export const migrations: readonly Migration[] = [
   v31,
   v32,
   v33,
+  v34,
 ];
 
 export function schemaVersion(db: SqlDriver): number {

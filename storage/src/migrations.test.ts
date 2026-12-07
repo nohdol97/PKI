@@ -41,8 +41,8 @@ describe("migrate", () => {
   it("brings a fresh database to the latest version and records it", () => {
     expect(schemaVersion(db)).toBe(0);
     migrate(db);
-    expect(schemaVersion(db)).toBe(33);
-    expect(migrations).toHaveLength(33);
+    expect(schemaVersion(db)).toBe(34);
+    expect(migrations).toHaveLength(34);
   });
 
   it("is idempotent when re-run", () => {
@@ -232,6 +232,7 @@ describe("schema v2 (V01-T04)", () => {
       "rescan_pending", // v17
       "deletions_may_be_missed", // v17
       "configured_scope", // v19
+      "owner_group_id", // v34
     ]);
     expect(notNull("connector_instances", "kind")).toBe(true);
     expect(notNull("connector_instances", "cursor")).toBe(false);
@@ -505,6 +506,8 @@ describe("schema v5 (V02-T02, the V02 spec's knowledge schema)", () => {
       "ontology_basis",
       "ontology_elements",
       "ontology_history",
+      "owner_group_state",
+      "owner_groups",
       "provider_calls",
       "reflection_dirty",
       "reflection_state",
@@ -2357,5 +2360,22 @@ describe("schema v29 (P01-T04, P01-R7)", () => {
     expect(() =>
       db.run("UPDATE insights SET llm_reasoning_summary = ?", ["가".repeat(501)]),
     ).toThrow(/CHECK/);
+  });
+});
+
+describe("schema v34 (GRA-C1)", () => {
+  it("GRA-C1: a v33 database with two sources keeps both personal and gets an empty owner_groups", () => {
+    migrate(db, migrations.slice(0, 33));
+    db.run("INSERT INTO connector_instances (id, kind) VALUES ('c', 'test-fixtures')");
+    db.run(
+      "INSERT INTO sources (connector_instance_id, namespace, external_id) VALUES ('c', '', 'a')",
+    );
+    db.run(
+      "INSERT INTO sources (connector_instance_id, namespace, external_id) VALUES ('c', '', 'b')",
+    );
+    migrate(db);
+    expect(schemaVersion(db)).toBe(34);
+    expect(db.all("SELECT owner_group_id AS o FROM sources")).toEqual([{ o: null }, { o: null }]);
+    expect(db.all("SELECT count(*) AS n FROM owner_groups")).toEqual([{ n: 0 }]);
   });
 });
