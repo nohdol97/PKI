@@ -4,7 +4,7 @@
 - 관련: [ADR 0029](../adr/0029-collector-raw-payload-as-text.md)(이 스펙의 구조 결정), [ADR 0008](../adr/0008-security-baseline.md)(가져온 내용은 글자로만), [ADR 0010](../adr/0010-encryption-at-rest.md)(파일 암호화), [ADR 0016](../adr/0016-connector-sdk-v2.md)(수집기 규격), [I02-B spec](2026-11-22-I02-local-file-import.md)(같은 스레드 읽기 R55), [RVS spec](2026-11-24-RVS-read-visibility-followups.md)(목록의 `next` 규칙), [connector-sdk.md](../connector-sdk.md) 3·9장, [site-setup.md](../site-setup.md) S51
 - 번호: 요구사항 `RAW-R<n>`, 완료 기준 `RAW-C<n>`, 결정 `RAW-D<n>`, 작업 `T0`~`T3`
 - 기준 코드: `origin/main` `49028203`. 합성 데이터만 쓴다.
-- **번호 공간**: 같은 날 나란히 진행 중인 [GRA(그룹 자산)](2026-12-07-GRA-group-assets.md) 브랜치가 마이그레이션 v34, ADR 0028, S50을 쓴다. 이 스펙은 **v35, ADR 0029, S51**을 쓴다. 두 브랜치 가운데 **나중에 머지하는 쪽이 rebase하면서 번호를 다시 매긴다**(이 스펙이 먼저 머지되면 v34를 쓰고 GRA가 v35로 옮긴다. ADR·S 번호는 그대로 둔다).
+- **번호 공간**: 같은 날 나란히 진행 중인 [GRA(그룹 자산)](2026-12-07-GRA-group-assets.md) 브랜치가 마이그레이션 v34, ADR 0028, S50을 쓴다. 이 스펙은 **v34, ADR 0029, S51**을 쓴다. 이 스펙이 먼저 머지되므로 v34는 이 스펙의 것이고, GRA가 rebase하면서 v35로 옮긴다(ADR·S 번호는 그대로 둔다).
 
 | 말 | 뜻 |
 |---|---|
@@ -99,7 +99,7 @@ raw: RawPayloadSchema.optional(),
 raw: z.strictObject({ media_type: …, text: … }).optional(),
 ```
 
-### 저장 (마이그레이션 v35)
+### 저장 (마이그레이션 v34)
 
 ```sql
 ALTER TABLE source_versions ADD COLUMN raw TEXT CHECK (raw IS NULL OR json_valid(raw));
@@ -152,7 +152,7 @@ SourceRecordView = {
 
 - **RAW-R1 레코드의 원문 칸.** `SourceRecordSchema`가 선택 칸 `raw`(`RawPayloadSchema`)를 받는다. 빈 글자, `MAX_RAW_TEXT_LENGTH`를 넘는 글자, 모르는 키는 레코드 전체가 스키마 위반이다. 규격 버전은 2 그대로다. `connector-sdk.md` 3장에 칸과 수집기의 책임 셋(받은 그대로의 글자일 것, 첨부 본문과 자격 증명을 싣지 않을 것, 한도를 넘으면 `raw`를 뺄 것)을 적는다.
 - **RAW-R2 JSONL.** `ImportRecordSchema`가 선택 칸 `raw`(`{ media_type, text }`)를 받고 `parseJsonl`의 옮김이 레코드의 `raw`로 옮긴다. `connector-sdk.md` 9장의 옮김 표에 한 줄을 더한다.
-- **RAW-R3 저장.** 마이그레이션 v35가 `source_versions.raw`를 더한다. 있던 줄은 NULL이다. 옛 마이그레이션은 고치지 않는다. 새 version이 만들어질 때 레코드의 `raw`가 그 줄에 함께 저장된다. 원문은 내용 해시에 들어가지 않는다. 따라서 제목·본문·block이 같은 레코드는 원문이 달라도 `unchanged`이고 저장된 원문은 바뀌지 않는다.
+- **RAW-R3 저장.** 마이그레이션 v34가 `source_versions.raw`를 더한다. 있던 줄은 NULL이다. 옛 마이그레이션은 고치지 않는다. 새 version이 만들어질 때 레코드의 `raw`가 그 줄에 함께 저장된다. 원문은 내용 해시에 들어가지 않는다. 따라서 제목·본문·block이 같은 레코드는 원문이 달라도 `unchanged`이고 저장된 원문은 바뀌지 않는다.
 - **RAW-R4 보기 전용.** 원문은 키워드 색인, 추출·임베딩·Provider의 입력, 근거의 인용에 들어가지 않는다. `raw` 칸을 읽는 제품 코드는 R7의 읽기 하나뿐이다. 원문은 로그와 오류 문구에 실리지 않는다(ADR 0008).
 - **RAW-R5 삭제.** 원본 삭제와 "이전 version 지우기"가 지운 version의 원문은 DB에 남지 않는다. tombstone은 원문을 갖지 않는다. 새 삭제 코드는 만들지 않는다(F3).
 
@@ -200,12 +200,12 @@ SourceRecordView = {
 
 ## 작업 분해 (잠정)
 
-한 PR로 간다(큰 단위 진행). v35는 NULL 칸 하나를 더할 뿐 있는 자료를 바꾸지 않으므로 「Merge rule」 5의 "사용자 데이터의 마이그레이션"에 들지 않는 것으로 본다(잠정 — GRA v34와 같은 판단). 있는 행을 고치는 단계가 생기면 멈추고 보고한다.
+한 PR로 간다(큰 단위 진행). v34는 NULL 칸 하나를 더할 뿐 있는 자료를 바꾸지 않으므로 「Merge rule」 5의 "사용자 데이터의 마이그레이션"에 들지 않는 것으로 본다(잠정 — GRA v34와 같은 판단). 있는 행을 고치는 단계가 생기면 멈추고 보고한다.
 
 | 작업 | 내용(산출물 하나) | 선행 | 완료 기준 | 기대 증거 |
 |---|---|---|---|---|
 | T0 | 이 스펙, ADR 0029, S51, 문서 색인 두 줄 | — | (문서 시험 통과) | `tooling/docs` 시험 출력 |
-| T1 | 원문이 규격에서 정본까지 저장된다: `RawPayloadSchema`와 두 스키마의 칸, JSONL 옮김, `arrival.ts` 전달, 마이그레이션 v35, `saveSourceRecord`, 새 경로 둘의 계약(`source-record.ts`, 경로 표), `fixtures/raw-view.jsonl`, `connector-sdk.md` 3·9장과 `ARCHITECTURE.md` | T0 | C1~C3 | `packages/contracts`·`packages/connector-sdk`·`storage`의 해당 단위 시험 출력 |
+| T1 | 원문이 규격에서 정본까지 저장된다: `RawPayloadSchema`와 두 스키마의 칸, JSONL 옮김, `arrival.ts` 전달, 마이그레이션 v34, `saveSourceRecord`, 새 경로 둘의 계약(`source-record.ts`, 경로 표), `fixtures/raw-view.jsonl`, `connector-sdk.md` 3·9장과 `ARCHITECTURE.md` | T0 | C1~C3 | `packages/contracts`·`packages/connector-sdk`·`storage`의 해당 단위 시험 출력 |
 | T2 | 가림을 지난 읽기 경로 둘: `storage/src/source-records.ts`(목록·한 건), `ReadGate`의 두 읽기, `server.ts` 처리기 | T1 | C4, C5 | `storage`·`backend`의 해당 시험 출력, C5의 변이 한 번(빨개짐 확인) |
 | T3 | 원문 구역: `raw-view.tsx`·`raw-view-text.ts`, `App.tsx`의 한 자리, 단위 시험, E2E 하나 | T1, T2 | C6~C8 | `apps/web` 단위 시험과 `pnpm e2e`의 `raw-view.e2e.ts` 출력, PR 직전 전체 실행 한 번 |
 
@@ -219,3 +219,4 @@ SourceRecordView = {
 | 2026-12-07 | T2 구현: 목록의 `hasRaw`는 `raw IS NOT NULL`로 칸이 비었는지만 본다(글자는 읽지 않는다). R4의 "`raw` 칸을 읽는 제품 코드는 R7 하나뿐"은 글자를 읽는 코드가 `readSourceRecordView` 하나라는 뜻으로 읽는다. 또 `saveSourceRecord`는 `raw`가 있을 때만 그 칸을 INSERT에 적는다(없으면 NULL 그대로) — 옛 스키마 위에서 저장하는 기존 이행 시험이 깨지지 않게 | R6의 `hasRaw`는 칸 유무가 필요함, v34 이전 스키마에 저장하는 시험 보호 |
 
 | 2026-12-07 | T3 구현: 화면 단위 시험(C6·C7)은 이 저장소에 DOM 시험 도구가 없어 기존 방식(`renderToStaticMarkup` + 가짜 API로 읽기 함수 호출)으로 쓴다. "줄을 열면"의 상호작용은 E2E(C8)가 덮는다. 구역은 「저장된 원본」 목록이 다시 읽힐 때(가져오기·삭제·동기화) 같이 다시 읽는다(그 목록의 "더 보기"도 한 번 더 읽는다). 구역 안 목록은 `table`이 아니라 `ul`이고 읽는 중 문구에 `role="status"`를 달지 않는다 — 있는 E2E가 `cell`·`status` 역할을 화면 전체에서 하나로 찾기 때문 | 있는 E2E와 같은 화면에서 겹치지 않게, 새 시험 도구를 들이지 않으려고 |
+| 2026-12-07 | 본문의 마이그레이션 번호를 v34로 맞춤, 합성 manifest 재생성 | 독립 리뷰 S1(본문 v35·코드 v34 불일치), 전체 시험의 `synthetic-manifest` 검사 실패(새 fixture 미반영) |

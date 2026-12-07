@@ -55,6 +55,11 @@
     "source": "eval/golden/sources/wiki.jsonl"
   },
   {
+    "hash": "160af9b4ba437b64e9970869ca613660e13ec7e33359c9c4ced43f05ca85219c",
+    "malicious": false,
+    "source": "fixtures/raw-view.jsonl"
+  },
+  {
     "hash": "178516c86b06f1d8f80f824c81b6d9fa8ae3342a626293c9ec3928b09292c267",
     "malicious": false,
     "source": "eval/golden/sources/mail.jsonl"
@@ -510,6 +515,11 @@
     "source": "eval/golden/sources/messenger.jsonl"
   },
   {
+    "hash": "91bf859a024af81afdf2c263ae68515f3f20934bad69c4c71925fa846f81d2c9",
+    "malicious": false,
+    "source": "fixtures/raw-view.jsonl"
+  },
+  {
     "hash": "91f4c203eb16b1a3e3f7be3116a605b481e09607947bf131b38ee782c85e10c0",
     "malicious": false,
     "source": "eval/golden/sources/wiki.jsonl"
@@ -713,6 +723,16 @@
     "hash": "c8506a81be53801d092c74e5eb979eff6bb8415f82970ebb29deb28193b651c2",
     "malicious": false,
     "source": "fixtures/s03-analytical.jsonl"
+  },
+  {
+    "hash": "c97cd8a170fae2d2864b4c4b2714bdbdf1aecb2b2f467d214ab7013193eab486",
+    "malicious": false,
+    "source": "fixtures/raw-view.jsonl"
+  },
+  {
+    "hash": "cab46852b1f58ffb7db2f8989b282068f7a34a63d17d86592571aab179855935",
+    "malicious": false,
+    "source": "fixtures/raw-view.jsonl"
   },
   {
     "hash": "cd3769f7551d76d86389b243a5e6f44603322a73b512c1511f2ef24ea0bfdca7",
