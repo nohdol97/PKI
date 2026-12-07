@@ -121,6 +121,15 @@ export const TABLE_CLASSIFICATION: Readonly<Record<string, TableClass>> = {
   invalidations: operational("content-free record of each propagation (I04-R4)"),
   identity_key: operational("the key that hashes identities (I04-R7)"),
   connector_instances: operational("Connector instance settings"),
+  // user-curated settings (GRA): a group's name and origin, and the directory's sync state. A source row names
+  // its group (`sources.owner_group_id`), never the reverse, so a group holds no source content, version id or
+  // derivative; deleting an original needs nothing here and removing a group reverts its originals to personal.
+  owner_groups: operational(
+    "the owner groups' names and origin, settings with no source content (GRA-R1)",
+  ),
+  owner_group_state: operational(
+    "one row: the group directory's sync state, no source content (GRA-R8)",
+  ),
 };
 
 /** Columns that name a derived row; an operational table may not have one (nor a foreign key to its tables). */

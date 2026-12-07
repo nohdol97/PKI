@@ -206,5 +206,10 @@ describe("a refused original is not counted, listed or movable (GRA-C5)", () => 
         [hidden],
       ),
     ).toEqual([{ o: made.id }]);
+    // removing reverts every row but answers only what is shown: one open original, one refused
+    expect(api.remove({ id: made.id })).toEqual({ reverted: 1 });
+    expect(db.all("SELECT COUNT(*) AS n FROM sources WHERE owner_group_id IS NOT NULL")).toEqual([
+      { n: 0 },
+    ]);
   });
 });

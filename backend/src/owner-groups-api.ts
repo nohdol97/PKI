@@ -166,7 +166,15 @@ export function createOwnerGroupsApi(options: {
     create: ({ name }) => (managed ? { error: "site-managed" } : createLocalGroup(db, name, now())),
     rename: ({ id, name }) =>
       managed ? { error: "site-managed" } : renameOwnerGroup(db, id, name),
-    remove: ({ id }) => removeOwnerGroup(db, id),
+    remove({ id }) {
+      // every row goes back to personal; the answer counts only the originals the display read shows
+      const owned = listSourceOwners(db).filter((s) => s.owner === id);
+      const shown = shownVersions(owned.map((s) => s.id));
+      const removed = removeOwnerGroup(db, id);
+      return "error" in removed
+        ? removed
+        : { reverted: owned.filter((s) => shown.has(s.id)).length };
+    },
     assign({ sourceIds, owner }) {
       const shown = shownVersions(sourceIds);
       return setSourcesOwner(
