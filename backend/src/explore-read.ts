@@ -12,6 +12,8 @@ import {
   readSourceVersionView,
   readStoredWikiPage,
   readValidIntervals,
+  ownersOfVersions,
+  withOwner,
   type DerivativeRegistry,
   type SqlDriver,
 } from "@pki/storage";
@@ -59,7 +61,12 @@ export function createExploreReads(
       : null;
   };
   return {
-    items({ query, after }) {
+    items({ query, after, owner }) {
+      // GRA-R11: the narrowed registry judges only the item itself, after the gate's own verdict
+      const narrowed = owner === undefined ? undefined : withOwner(registry, owner);
+      const ownerOk = (id: number) =>
+        narrowed === undefined ||
+        narrowed.visible(db, [{ kind: "item", id: String(id) }], "display").length === 1;
       const kept: Items["items"] = [];
       let cursor = after ?? 0;
       let scanned = 0;
@@ -71,13 +78,22 @@ export function createExploreReads(
         const rows = listExploreItems(db, { after: cursor, query, limit: BATCH });
         for (const row of rows) {
           cursor = row.id;
-          if (!gate.semanticShown("item", row.id)) continue;
+          if (!gate.semanticShown("item", row.id) || !ownerOk(row.id)) continue;
           // an alias counts only when its own fact is shown (X02B-R6 2): the first such value is the one answered
           const alias = row.nameMatch
             ? null
             : (row.aliases.find((a) => gate.semanticShown("fact", a.id))?.value ?? undefined);
           if (alias !== undefined) {
-            kept.push({ id: row.id, type: row.type, name: row.name, alias });
+            kept.push({
+              id: row.id,
+              type: row.type,
+              name: row.name,
+              alias,
+              owners: ownersOfVersions(
+                db,
+                registry.lineage(db, { kind: "item", id: String(row.id) }),
+              ),
+            });
             lastShown = row.id;
           }
           if (kept.length > EXPLORE_PAGE_SIZE) break;

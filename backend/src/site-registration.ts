@@ -19,6 +19,15 @@ import {
   SITE_CONNECTOR_KINDS,
 } from "./public-kinds.ts";
 
+/** The people-side of group assets: the groups this PC's user belongs to now (GRA-R7, S50). */
+export interface OwnerGroupDirectory {
+  /**
+   * The groups of the user of this PC. A rejection, a throw and a time over ten seconds are `directory-failed`,
+   * a wrong shape `directory-invalid`: the stored groups are then left as they are.
+   */
+  memberships(): Promise<readonly { id: string; name: string }[]>;
+}
+
 /** The fork's part of the product; every field is optional and the empty object is the public repository's. */
 export interface SiteRegistration {
   /** Kind name -> a function that makes a new Connector of it. */
@@ -35,6 +44,8 @@ export interface SiteRegistration {
    * None: every instance's configured scope is unknown.
    */
   readonly connectorScopes?: unknown;
+  /** The group directory (S50, GRA-R7). None: the user makes local groups. */
+  readonly ownerGroups?: OwnerGroupDirectory;
 }
 
 /** The public repository's registration: nothing. */

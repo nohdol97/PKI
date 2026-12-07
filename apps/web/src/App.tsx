@@ -50,6 +50,8 @@ import { Explore } from "./explore.tsx";
 import { BackupRestore } from "./backup.tsx";
 import { LocalLocations } from "./local-locations.tsx";
 import { NavProvider } from "./nav.tsx";
+import { GroupAssets } from "./owner-groups.tsx";
+import { OwnerGroupsProvider, OwnerSelect, OwnerTag, ownerFilter } from "./owner-select.tsx";
 import { Icon } from "./icons.tsx";
 import { PaneHead } from "./panes.tsx";
 import { SemanticReview } from "./semantic-review.tsx";
@@ -80,6 +82,7 @@ const SCREENS = {
   explore: "탐색",
   semantic: "지식 검토",
   ontology: "유형 정의",
+  groups: "그룹 자산",
   activity: "활동",
   settings: "설정",
 } as const;
@@ -101,6 +104,14 @@ export function App({ api }: { api: ApiClient }) {
   const [screen, setScreen] = useState<Screen>("home");
   // P02-R16: one poll of the change numbers; a screen that gets `key` reads its data again when it changes
   const changes = useChanges(api);
+  // GRA-R15: the groups the owner picker and the owner tags name; read again whenever the screen changes
+  const [ownerGroups, setOwnerGroups] = useState<RouteResponse<"ownerGroups">["groups"]>([]);
+  useEffect(() => {
+    api("ownerGroups").then(
+      (r) => setOwnerGroups(r.groups),
+      () => undefined,
+    );
+  }, [api, screen]);
   const shown = {
     home: () => <Home api={api} refresh={changes.key} />,
     sources: () => <Sources api={api} />,
@@ -111,6 +122,7 @@ export function App({ api }: { api: ApiClient }) {
     explore: () => <Explore api={api} />,
     semantic: () => <SemanticReview api={api} />,
     ontology: () => <Ontology api={api} />,
+    groups: () => <GroupAssets api={api} />,
     activity: () => <Activity api={api} />,
     settings: () => <Settings api={api} />,
   }[screen];
@@ -125,43 +137,45 @@ export function App({ api }: { api: ApiClient }) {
   const own = screen === "ask" || screen === "semantic";
   return (
     <NavProvider screen={screen} onScreen={setScreen}>
-      <div className="app">
-        <div className="side">
-          <div className="wordmark">PKI</div>
-          <nav>
-            {(Object.keys(SCREENS) as Screen[]).map((id) => (
-              <button
-                key={id}
-                type="button"
-                aria-current={screen === id ? "page" : undefined}
-                onClick={() => setScreen(id)}
-              >
-                <Icon name={id} />
-                {SCREENS[id]}
-                {id === "notifications" && <NavBadge unread={changes.unread} />}
-              </button>
-            ))}
-          </nav>
+      <OwnerGroupsProvider value={ownerGroups}>
+        <div className="app">
+          <div className="side">
+            <div className="wordmark">PKI</div>
+            <nav>
+              {(Object.keys(SCREENS) as Screen[]).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={screen === id ? "page" : undefined}
+                  onClick={() => setScreen(id)}
+                >
+                  <Icon name={id} />
+                  {SCREENS[id]}
+                  {id === "notifications" && <NavBadge unread={changes.unread} />}
+                </button>
+              ))}
+            </nav>
+          </div>
+          {split ? (
+            <main className="screen screen-split" data-screen={screen}>
+              {screen === "home" && <h1 className="sr-only">{SCREENS[screen]}</h1>}
+              {shown()}
+            </main>
+          ) : own ? (
+            <main className="screen" data-screen={screen}>
+              {shown()}
+            </main>
+          ) : (
+            <main className="screen" data-screen={screen}>
+              <div className="pane-wide">
+                <PaneHead title={SCREENS[screen]} as="h1" />
+                <div className="pane-body">{shown()}</div>
+              </div>
+            </main>
+          )}
+          <StatusLine api={api} refresh={changes.key} unread={changes.unread} />
         </div>
-        {split ? (
-          <main className="screen screen-split" data-screen={screen}>
-            {screen === "home" && <h1 className="sr-only">{SCREENS[screen]}</h1>}
-            {shown()}
-          </main>
-        ) : own ? (
-          <main className="screen" data-screen={screen}>
-            {shown()}
-          </main>
-        ) : (
-          <main className="screen" data-screen={screen}>
-            <div className="pane-wide">
-              <PaneHead title={SCREENS[screen]} as="h1" />
-              <div className="pane-body">{shown()}</div>
-            </div>
-          </main>
-        )}
-        <StatusLine api={api} refresh={changes.key} unread={changes.unread} />
-      </div>
+      </OwnerGroupsProvider>
     </NavProvider>
   );
 }
@@ -341,6 +355,7 @@ function Sources({ api }: { api: ApiClient }) {
   );
   const stored = usePaged(readStored);
   const [query, setQuery] = useState("");
+  const [owner, setOwner] = useState("");
   const [found, setFound] = useState<SourceSummary[]>();
   const [imported, setImported] = useState<ImportJsonlResponse>();
   const [confirming, setConfirming] = useState<SourceSummary>();
@@ -417,7 +432,10 @@ function Sources({ api }: { api: ApiClient }) {
   const search = (event: FormEvent) => {
     event.preventDefault();
     if (!query.trim()) return setFound(undefined);
-    api("searchSources", { query }).then((result) => setFound(result.sources), fail);
+    api("searchSources", { query, ...ownerFilter(owner) }).then(
+      (result) => setFound(result.sources),
+      fail,
+    );
   };
   const remove = (source: SourceSummary) => {
     setConfirming(undefined);
@@ -483,6 +501,7 @@ function Sources({ api }: { api: ApiClient }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+          <OwnerSelect value={owner} onChange={setOwner} />
           <button type="submit">검색</button>
         </form>
         {deleted && <p role="status">{deleted}</p>}
@@ -508,7 +527,9 @@ function Sources({ api }: { api: ApiClient }) {
             <tbody>
               {shown.map((s) => (
                 <tr key={s.id}>
-                  <td>{s.title}</td>
+                  <td>
+                    {s.title} <OwnerTag owner={s.owner} />
+                  </td>
                   <td>{s.connectorId}</td>
                   <td>{s.namespace ? `${s.namespace} / ${s.externalId}` : s.externalId}</td>
                   <td>

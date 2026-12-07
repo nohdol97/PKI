@@ -36,6 +36,7 @@ const hits: AskEvent = {
       version: 1,
       rank: 1,
       title: '<img src="https://tracker.example.test/x"> 배포일 안내',
+      owner: "personal",
       strategies: ["keyword", "concept"],
       related: [
         { itemId: 9, name: "물결 프로젝트", wikiKey: "projects/9", wikiTitle: "물결 위키" },
@@ -191,7 +192,14 @@ describe("ask view: a sentence's source (X02-C1a ②)", () => {
 
   it("shows the attachment name and the position the read answered for the cited start (X02B-C7 ②)", async () => {
     const api = vi.fn(async () => ({
-      sourceVersion: { id: 4, version: 1, latestVersion: 1, title: "표", body: "가나다라" },
+      sourceVersion: {
+        id: 4,
+        version: 1,
+        latestVersion: 1,
+        title: "표",
+        body: "가나다라",
+        owner: "personal",
+      },
       locator: { format: "pdf", page: 3 },
       attachment: { name: "<b>계약서</b>.pdf", mediaType: "application/pdf", size: 2048 },
     }));
@@ -242,7 +250,14 @@ describe("ask view: a sentence's source (X02-C1a ②)", () => {
 
   it("drops a source read that ends after a new question reset the opener, and shows one that did not (X02F-C7)", async () => {
     const answer = {
-      sourceVersion: { id: 4, version: 1, latestVersion: 1, title: "t", body: "나다" },
+      sourceVersion: {
+        id: 4,
+        version: 1,
+        latestVersion: 1,
+        title: "t",
+        body: "나다",
+        owner: "personal",
+      },
       locator: null,
       attachment: null,
     };
@@ -352,7 +367,14 @@ describe("ask view: the answer and the cited sources (UI01-C10)", () => {
       end: 1,
       locator: null,
       attachment: null,
-      sourceVersion: { id: 4, version: 1, latestVersion: 1, title: "t", body: "가나" },
+      sourceVersion: {
+        id: 4,
+        version: 1,
+        latestVersion: 1,
+        title: "t",
+        body: "가나",
+        owner: "personal",
+      },
     };
     const opened = items(render({ index: 1, source }), "인용한 원본");
     expect(opened[0]).not.toContain("인용 원본");

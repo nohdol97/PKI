@@ -84,6 +84,7 @@ describe("SourceView", () => {
               latestVersion: 1,
               title: record.title,
               body: record.content,
+              owner: "personal",
             },
           }}
         />,
@@ -110,7 +111,14 @@ describe("SourceView", () => {
           end: start + Array.from(quote).length,
           locator: null,
           attachment: null,
-          sourceVersion: { id: 3, version: 2, latestVersion: 2, title: "제목", body },
+          sourceVersion: {
+            id: 3,
+            version: 2,
+            latestVersion: 2,
+            title: "제목",
+            body,
+            owner: "personal",
+          },
         }}
       />,
     );
@@ -129,7 +137,14 @@ describe("SourceView", () => {
           end: 99,
           locator: null,
           attachment: null,
-          sourceVersion: { id: 3, version: 1, latestVersion: 1, title: "제목", body: "짧은 본문" },
+          sourceVersion: {
+            id: 3,
+            version: 1,
+            latestVersion: 1,
+            title: "제목",
+            body: "짧은 본문",
+            owner: "personal",
+          },
         }}
       />,
     );
@@ -177,7 +192,14 @@ const source = (version: number, latestVersion: number) => ({
   end: 1,
   locator: null,
   attachment: null,
-  sourceVersion: { id: 3, version, latestVersion, title: "\u202e제목", body: "가나" },
+  sourceVersion: {
+    id: 3,
+    version,
+    latestVersion,
+    title: "\u202e제목",
+    body: "가나",
+    owner: "personal",
+  },
 });
 
 // I02C-C5: the attachment of the evidence's block is drawn as text before the locator line, and not at all for null
@@ -394,7 +416,14 @@ describe("SourceView of a local file", () => {
     end: 5,
     locator: { format: "pdf", page: 3 } as const,
     attachment: null,
-    sourceVersion: { id: 9, version: 1, latestVersion: 1, title: "제목", body: "합성 등대 문장" },
+    sourceVersion: {
+      id: 9,
+      version: 1,
+      latestVersion: 1,
+      title: "제목",
+      body: "합성 등대 문장",
+      owner: "personal",
+    },
   };
   const here = (over: object) => ({
     local: true,
@@ -443,7 +472,14 @@ describe("citationSource (X02-R5)", () => {
     const out = renderToStaticMarkup(
       <SourceView
         source={citationSource(
-          { id: 4, version: 1, latestVersion: 1, title: "<b>제목</b>", body: "가나다라" },
+          {
+            id: 4,
+            version: 1,
+            latestVersion: 1,
+            title: "<b>제목</b>",
+            body: "가나다라",
+            owner: "personal",
+          },
           { quote: "나다", start: 1, end: 3 },
         )}
       />,
@@ -455,7 +491,7 @@ describe("citationSource (X02-R5)", () => {
 
   it("carries no locator and no attachment, since a citation has no evidence row", () => {
     const source = citationSource(
-      { id: 4, version: 1, latestVersion: 1, title: "제목", body: "가나다라" },
+      { id: 4, version: 1, latestVersion: 1, title: "제목", body: "가나다라", owner: "personal" },
       { quote: "나다", start: 1, end: 3 },
     );
     expect(source.locator).toBeNull();
@@ -484,7 +520,14 @@ describe("same-thread list (I02B-C56)", () => {
 
   it("opens another message by its version number", async () => {
     const api = vi.fn(async () => ({
-      sourceVersion: { id: 5, version: 1, latestVersion: 1, title: "답장", body: "본문" },
+      sourceVersion: {
+        id: 5,
+        version: 1,
+        latestVersion: 1,
+        title: "답장",
+        body: "본문",
+        owner: "personal",
+      },
     }));
     const opened = await openThreadMessage(api as unknown as ApiClient, 5);
     expect(api).toHaveBeenCalledWith("exploreSource", { versionId: 5 });

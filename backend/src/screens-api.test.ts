@@ -96,6 +96,7 @@ describe("screen routes", () => {
           namespace: "",
           externalId: "x1",
           title: "합성 등대 일지",
+          owner: "personal",
         },
       ],
     });

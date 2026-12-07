@@ -6,16 +6,25 @@ import { matchExpression } from "./keyword-search.ts";
 import type { SqlDriver } from "./sql-driver.ts";
 
 const COLUMNS =
-  "v.id, s.connector_instance_id AS connectorId, s.namespace, s.external_id AS externalId, v.title";
+  "v.id, s.connector_instance_id AS connectorId, s.namespace, s.external_id AS externalId, v.title, COALESCE(s.owner_group_id, 'personal') AS owner";
 export const IS_LATEST =
   "v.id = (SELECT max(id) FROM source_versions WHERE source_id = v.source_id)";
 
-/** The newest `limit` sources; with `before`, only those whose latest version id is below it (X02B-R4). */
-export function listSources(db: SqlDriver, limit = 100, before?: number): SourceSummary[] {
+/**
+ * The newest `limit` sources; with `before`, only those whose latest version id is below it (X02B-R4); with
+ * `owner` (null: personal), only the originals of that owner key's group (GRA-R4).
+ */
+export function listSources(
+  db: SqlDriver,
+  limit = 100,
+  before?: number,
+  owner?: string | null,
+): SourceSummary[] {
   return db.all(
     `SELECT ${COLUMNS} FROM source_versions v JOIN sources s ON s.id = v.source_id
-     WHERE ${IS_LATEST} ${before === undefined ? "" : "AND v.id < ?"} ORDER BY v.id DESC LIMIT ?`,
-    [...(before === undefined ? [] : [before]), limit],
+     WHERE ${IS_LATEST} ${before === undefined ? "" : "AND v.id < ?"}
+     ${owner === undefined ? "" : "AND s.owner_group_id IS ?"} ORDER BY v.id DESC LIMIT ?`,
+    [...(before === undefined ? [] : [before]), ...(owner === undefined ? [] : [owner]), limit],
   ) as unknown as SourceSummary[];
 }
 

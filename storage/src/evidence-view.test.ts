@@ -78,6 +78,7 @@ describe("evidence views", () => {
         latestVersion: 2,
         title: "합성 제목",
         body: "🙂 기한은 12월",
+        owner: "personal",
       },
     });
   });

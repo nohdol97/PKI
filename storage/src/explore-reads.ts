@@ -98,6 +98,8 @@ export interface SourceVersionView {
   latestVersion: number;
   title: string;
   body: string;
+  /** GRA-R10: the source's owner key. */
+  owner: string;
 }
 
 /**
@@ -117,8 +119,9 @@ export function readSourceVersionView(
   | undefined {
   const row = db.all(
     `SELECT v.id, v.version, v.title, v.body, v.blocks, v.meta,
-       (SELECT max(version) FROM source_versions WHERE source_id = v.source_id) AS latest
-     FROM source_versions v WHERE v.id = ?`,
+       (SELECT max(version) FROM source_versions WHERE source_id = v.source_id) AS latest,
+       COALESCE(s.owner_group_id, 'personal') AS owner
+     FROM source_versions v JOIN sources s ON s.id = v.source_id WHERE v.id = ?`,
     [versionId],
   )[0];
   return row
@@ -129,6 +132,7 @@ export function readSourceVersionView(
           latestVersion: row.latest as number,
           title: row.title as string,
           body: row.body as string,
+          owner: row.owner as string,
         },
         locator: start === undefined ? null : locatorAt(row.blocks, start),
         attachment: start === undefined ? null : attachmentAt(row.blocks, row.meta, start),

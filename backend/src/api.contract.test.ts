@@ -16,6 +16,7 @@ import { defaultEntries, planWikiBuild } from "@pki/knowledge-engine";
 import {
   closeLocation,
   commitDerived,
+  createLocalGroup,
   insertLocation,
   migrate,
   newLocalId,
@@ -233,6 +234,20 @@ describe.each(engines)("with %s", (_name, engine, proposed) => {
     const pageKey = db.all("SELECT key FROM wiki_pages ORDER BY key LIMIT 1")[0]?.key as string;
     requests.wikiPage = { key: pageKey };
     requests.wikiEdit = { op: "note-add", key: pageKey, text: "합성 메모" };
+    // owner groups (GRA-T1): two groups made here, so rename and remove have a row; assign and the instance default answer 200 for personal
+    const groups = ["계약 시험 가", "계약 시험 나"].map((name) => {
+      const made = createLocalGroup(db, name, "2026-12-07T00:00:00.000Z");
+      if ("error" in made) throw new Error(made.error);
+      return made.id;
+    });
+    const instance = db.all("SELECT id FROM connector_instances ORDER BY id LIMIT 1")[0]
+      ?.id as string;
+    requests.createOwnerGroup = { name: "계약 시험 새 그룹" };
+    requests.renameOwnerGroup = { id: groups[0], name: "계약 시험 개명" };
+    requests.removeOwnerGroup = { id: groups[1] };
+    requests.assignOwner = { sourceIds: [1], owner: "personal" };
+    requests.setInstanceOwner = { connectorId: instance, owner: "personal" };
+    requests.ownerSources = { owner: "personal" };
     // two items the user made and the line that merges them: the unmerge route's body, and a distinct mark's two ends
     const made = ["병합 시험 가", "병합 시험 나"].map((name) => {
       const added = userDecisions.add(db, { kind: "item", type: "Concept", name });

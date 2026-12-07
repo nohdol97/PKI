@@ -3,6 +3,7 @@
 // the cancel; nothing is written after it. Every event is shown content: a hit, a count, a title or a link of
 // something the registry hides is in none of them (R12).
 import { z } from "zod";
+import { OwnerKeySchema } from "./owner-groups.ts";
 
 const Rows = z.int().nonnegative();
 
@@ -21,6 +22,8 @@ export const AskRequestSchema = z.strictObject({
   to: IsoTime.optional(),
   /** The user's confirmation of the unverified-isolation warning for this one call, as the connection test takes it. */
   acknowledgeUnverified: z.boolean().optional(),
+  /** GRA-R11: only sources of this owner key; absent: all. */
+  owner: OwnerKeySchema.optional(),
 });
 export type AskRequest = z.infer<typeof AskRequestSchema>;
 
@@ -46,6 +49,8 @@ export const AskHitSchema = z.strictObject({
   /** 1-based over the hits shown. */
   rank: z.int().positive(),
   title: z.string(),
+  /** GRA-R10: the owner key of the hit's source. */
+  owner: OwnerKeySchema,
   /** The strategies whose list held it. */
   strategies: z.array(z.string()),
   related: z.array(AskRelatedSchema),

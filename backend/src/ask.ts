@@ -10,7 +10,7 @@
 //   5. R9, R14: a sentence is sent only when its quote is found exactly once in the document it names, and
 //      that document is judged for an answer once more after the Provider answered.
 // Nothing here writes to the store; the log names a count and a state, never text or an id (R15).
-import type { AskEvent, AskRequest } from "@pki/contracts";
+import { PERSONAL_OWNER, type AskEvent, type AskRequest } from "@pki/contracts";
 import {
   feedbackPreference,
   locateQuote,
@@ -28,7 +28,7 @@ import {
   type Broker,
   type UserActionIssuer,
 } from "@pki/providers";
-import type { DerivativeRegistry, SqlDriver } from "@pki/storage";
+import { ownerOfSource, withOwner, type DerivativeRegistry, type SqlDriver } from "@pki/storage";
 import type { EmbeddingProvider } from "@pki/contracts";
 import { queryEmbedding } from "./ask-embedding.ts";
 import { createAskReads } from "./ask-read.ts";
@@ -62,7 +62,10 @@ export async function* ask(
   request: AskRequest,
   signal?: AbortSignal,
 ): AsyncGenerator<AskEvent> {
-  const { db, registry } = deps;
+  const { db } = deps;
+  // GRA-R11: with an owner key every judgement below (retrieval, search, answer) runs on the narrowed registry
+  const registry =
+    request.owner === undefined ? deps.registry : withOwner(deps.registry, request.owner);
   const reads = createAskReads(db, registry);
   const found = await retrieve(
     db,
@@ -114,6 +117,7 @@ export async function* ask(
       version: h.version,
       rank: i + 1,
       title: titles.get(h.versionId) ?? "",
+      owner: ownerOfSource(db, h.sourceId) ?? PERSONAL_OWNER,
       strategies: [...h.strategies],
       related: h.related.map((r) => ({ ...r })),
     })),

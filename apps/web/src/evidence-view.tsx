@@ -16,6 +16,7 @@ import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from
 import { ApiError, type ApiClient } from "./api.ts";
 import { createLatest } from "./latest.ts";
 import { InsightFeedback, RecentFeedback, RowFeedback, useInsightRecord } from "./feedback.tsx";
+import { OwnerTag } from "./owner-select.tsx";
 import { DETAIL_HINT, DetailPane, PaneHead, Props, Row } from "./panes.tsx";
 import {
   AUTO_NOTIFY_EXCLUDED,
@@ -151,6 +152,7 @@ export function SourceView({
       <h4>
         <bdi>{v.title}</bdi>
       </h4>
+      <OwnerTag owner={v.owner} />
       <p>{evidenceVersionText(v)}</p>
       {source.attachment && (
         <p>

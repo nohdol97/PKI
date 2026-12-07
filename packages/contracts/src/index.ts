@@ -45,6 +45,22 @@ import {
 } from "./feedback-types.ts";
 import { INSIGHT_TYPE_NAMES } from "./insight-types.ts";
 import {
+  AssignOwnerRequestSchema,
+  AssignOwnerResponseSchema,
+  CreateOwnerGroupRequestSchema,
+  CreateOwnerGroupResponseSchema,
+  OWNER_GROUP_ERRORS,
+  OwnerKeySchema,
+  OwnerGroupsResponseSchema,
+  OwnerSourcesRequestSchema,
+  RemoveOwnerGroupRequestSchema,
+  RemoveOwnerGroupResponseSchema,
+  RenameOwnerGroupRequestSchema,
+  RenameOwnerGroupResponseSchema,
+  SetInstanceOwnerRequestSchema,
+  SetInstanceOwnerResponseSchema,
+} from "./owner-groups.ts";
+import {
   ExploreItemRequestSchema,
   ExploreNamesRequestSchema,
   ExploreNamesResponseSchema,
@@ -93,6 +109,7 @@ export * from "./import-record.ts";
 export * from "./insight-types.ts";
 export * from "./knowledge-schema.ts";
 export * from "./local-files.ts";
+export * from "./owner-groups.ts";
 export * from "./provider.ts";
 export * from "./secrets.ts";
 export * from "./site-scopes.ts";
@@ -173,6 +190,7 @@ export const ErrorResponseSchema = z.object({
     "approval-rejected",
     "limit-would-delete",
     "payload-too-large",
+    ...OWNER_GROUP_ERRORS,
     "internal-error",
   ]),
 });
@@ -294,6 +312,8 @@ const SourceSummarySchema = z.object({
   namespace: z.string(),
   externalId: z.string(),
   title: z.string(),
+  /** GRA-R10: "personal" or the group id that owns the source. */
+  owner: OwnerKeySchema,
 });
 export const SourceListResponseSchema = z.object({ sources: z.array(SourceSummarySchema) });
 export type SourceSummary = z.infer<typeof SourceSummarySchema>;
@@ -308,7 +328,11 @@ export const SourcePageResponseSchema = SourceListResponseSchema.extend({
   next: z.int().positive().nullable(),
 });
 
-export const SourceSearchRequestSchema = z.strictObject({ query: z.string().min(1).max(200) });
+export const SourceSearchRequestSchema = z.strictObject({
+  query: z.string().min(1).max(200),
+  /** GRA-R11: only the originals of this owner key; absent: all. */
+  owner: OwnerKeySchema.optional(),
+});
 
 /**
  * The Sources screen's delete request (V02-R12): every version of the source is
@@ -780,6 +804,7 @@ export const EvidenceSourceResponseSchema = z.object({
     latestVersion: z.int().positive(),
     title: z.string(),
     body: z.string(),
+    owner: OwnerKeySchema,
   }),
 });
 export type EvidenceSource = z.infer<typeof EvidenceSourceResponseSchema>;
@@ -2392,6 +2417,49 @@ export const routes = {
     path: "/api/feedback/settings",
     request: FeedbackSettingsRequestSchema,
     response: FeedbackSettingsSchema,
+  },
+  // GRA (R1 to R9): owner groups, the owner of originals and the default owner of a collector instance
+  ownerGroups: { method: "GET", path: "/api/owner-groups", response: OwnerGroupsResponseSchema },
+  refreshOwnerGroups: {
+    method: "POST",
+    path: "/api/owner-groups/refresh",
+    response: OwnerGroupsResponseSchema,
+  },
+  createOwnerGroup: {
+    method: "POST",
+    path: "/api/owner-groups/create",
+    request: CreateOwnerGroupRequestSchema,
+    response: CreateOwnerGroupResponseSchema,
+  },
+  renameOwnerGroup: {
+    method: "POST",
+    path: "/api/owner-groups/rename",
+    request: RenameOwnerGroupRequestSchema,
+    response: RenameOwnerGroupResponseSchema,
+  },
+  removeOwnerGroup: {
+    method: "POST",
+    path: "/api/owner-groups/remove",
+    request: RemoveOwnerGroupRequestSchema,
+    response: RemoveOwnerGroupResponseSchema,
+  },
+  assignOwner: {
+    method: "POST",
+    path: "/api/owner-groups/assign",
+    request: AssignOwnerRequestSchema,
+    response: AssignOwnerResponseSchema,
+  },
+  setInstanceOwner: {
+    method: "POST",
+    path: "/api/owner-groups/instance",
+    request: SetInstanceOwnerRequestSchema,
+    response: SetInstanceOwnerResponseSchema,
+  },
+  ownerSources: {
+    method: "POST",
+    path: "/api/owner-groups/sources",
+    request: OwnerSourcesRequestSchema,
+    response: SourcePageResponseSchema,
   },
   // H01 (R15): backup files and the restore that the next start applies
   backupStatus: { method: "GET", path: "/api/backup", response: BackupStatusSchema },

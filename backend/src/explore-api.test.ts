@@ -166,6 +166,7 @@ describe("explore.api (X02-C2a)", () => {
       latestVersion: 1,
       title: "원본 제목",
       body: "저장된 본문입니다",
+      owner: "personal",
     });
     expect(await call("exploreSource", { versionId: v + 1000 })).toEqual({
       status: 404,

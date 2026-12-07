@@ -5,6 +5,7 @@
 // valid interval added; this file cannot import them (index.ts re-exports this file), so the enums are spelled here.
 import { z } from "zod";
 import { AttachmentSchema, NativeLocatorSchema } from "./connector.ts";
+import { OwnerKeySchema } from "./owner-groups.ts";
 
 /** X02-D5: items per page. No total is ever answered: a count would include what the gate hides. */
 export const EXPLORE_PAGE_SIZE = 50;
@@ -15,6 +16,8 @@ export const ExploreItemsRequestSchema = z.strictObject({
   query: z.string().max(EXPLORE_QUERY_MAX).optional(),
   /** The last item id of the previous page (the previous answer's `next`). */
   after: z.int().nonnegative().optional(),
+  /** GRA-R11: only items whose lineage holds a source of this owner key; absent: all. */
+  owner: OwnerKeySchema.optional(),
 });
 const ExploreItemRefSchema = z.object({
   id: z.int().positive(),
@@ -23,7 +26,13 @@ const ExploreItemRefSchema = z.object({
 });
 export const ExploreItemsResponseSchema = z.object({
   /** `alias` (X02B-R1): the first shown alias that matched when the name did not; null for a name match. */
-  items: z.array(ExploreItemRefSchema.extend({ alias: z.string().nullable() })),
+  items: z.array(
+    ExploreItemRefSchema.extend({
+      alias: z.string().nullable(),
+      /** GRA-R10: the owner keys of the item's sources, personal first. */
+      owners: z.array(OwnerKeySchema),
+    }),
+  ),
   next: z.int().positive().nullable(),
 });
 
@@ -119,6 +128,7 @@ export const ExploreSourceResponseSchema = z.object({
     latestVersion: z.int().positive(),
     title: z.string(),
     body: z.string(),
+    owner: OwnerKeySchema,
   }),
   /** Both null without `start` (or for a gap), as in `EvidenceSourceResponseSchema`. */
   locator: NativeLocatorSchema.nullable(),

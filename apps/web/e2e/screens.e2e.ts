@@ -236,7 +236,7 @@ async function frameLooksRight(page: Page, target: Target) {
       inlineStyles: document.querySelectorAll("[style], style").length,
     };
   });
-  expect(frame.icon).toEqual({ width: 16, height: 16, count: 11 });
+  expect(frame.icon).toEqual({ width: 16, height: 16, count: 12 });
   expect(frame.family.startsWith('"Pretendard Variable"')).toBe(true);
   expect(frame.checked && frame.loaded).toBe(true);
   expect(frame.background).toBe("rgb(246, 245, 242)");

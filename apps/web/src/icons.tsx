@@ -36,6 +36,13 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M6.5 4.5h3v5" />
     </>
   ),
+  groups: (
+    <>
+      <circle cx="5.5" cy="5.5" r="2" />
+      <circle cx="11" cy="6.5" r="1.6" />
+      <path d="M2 13c0-2.2 1.6-3.8 3.5-3.8S9 10.8 9 13M9.5 12.5c.2-1.4 1-2.4 2.2-2.4 1.2 0 2.3.9 2.3 2.4" />
+    </>
+  ),
   activity: <path d="M2 8h3l2-4.5 2.5 9L11 8h3" />,
   settings: (
     <>
