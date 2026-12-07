@@ -1916,6 +1916,14 @@ const v33: Migration = (db) => {
   `);
 };
 
+// RAW-R3: the origin system's text as received, JSON `{mediaType, text}`, NULL for every row so far. Outside the
+// content hash and the keyword index; it goes with its row (delete, prune, backup, encryption).
+const v34: Migration = (db) => {
+  db.exec(`
+    ALTER TABLE source_versions ADD COLUMN raw TEXT CHECK (raw IS NULL OR json_valid(raw));
+  `);
+};
+
 /** Index i holds the migration that brings the schema to version i + 1. */
 export const migrations: readonly Migration[] = [
   v1,
@@ -1951,6 +1959,7 @@ export const migrations: readonly Migration[] = [
   v31,
   v32,
   v33,
+  v34,
 ];
 
 export function schemaVersion(db: SqlDriver): number {

@@ -392,6 +392,7 @@ interface SourceRecord {   // 모르는 필드는 거부. 인스턴스 ID·등�
   title: string; body: string; blocks?: { start: number; end: number; locator: NativeLocator }[]
   accessScope?: string[]; sourceType?: string; sourceUrl?: string; author?: string; participants?: string[]
   threadId?: string; createdAt?: string; updatedAt?: string; metadata?: Record<string, unknown>
+  raw?: { mediaType: string; text: string }   // 원 시스템이 준 그대로의 글자, 보기 전용(RAW, ADR 0029)
 }
 type Ref = { namespace: string; externalId: string; revision: number; at: string }
 type Change =
@@ -402,6 +403,8 @@ interface ChangeSet { changes: Change[]; nextCursor: string; hasMore: boolean; c
                       rejected?: { at: string; code: RejectCode }[] }
 // 실패: ConnectorError(retryable), ConnectorRateLimitError(retryAfterMs), ConnectorNotImplementedError
 ```
+
+정본 DB의 `source_versions`는 레코드의 선택 칸 `raw`를 `raw` 칸(JSON, 없으면 NULL, 스키마 v34)에 그 version 줄과 함께 저장한다. `raw`는 내용 해시·키워드 색인·추출·임베딩·근거 밖의 보기 전용 칸이라 같은 줄을 지우는 원본 삭제와 "이전 version 지우기"가 새 코드 없이 함께 지운다.
 
 원본의 정체는 `connector_instance_id + namespace + external_id`다. namespace는 한 인스턴스 안에서 원본 식별자가 유일한 범위(위키 공간, 편지함)이고, 범위가 하나면 빈 문자열이다. 인스턴스 ID는 레코드가 아니라 관리 모듈이 동기화하는 인스턴스에서 붙는다. content hash는 한 원본 안에서 새 version을 만들지 판단하는 데만 쓴다. 내용이 같아도 출처·권한·시점이 다르면 따로 보존한다(이슈 #1 설계 분석 2번). `revision`은 원 시스템이 매긴 개정 번호로 도착 순서를 가리는 데만 쓰고, 제품의 version 번호와 섞지 않는다. Connector는 데이터 등급을 정하지 못한다. access_scope를 채울 뿐이고 등급은 Broker가 계산한다. block의 locator는 I02의 위치표와 같은 모양이다.
 

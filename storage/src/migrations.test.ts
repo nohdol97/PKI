@@ -41,8 +41,8 @@ describe("migrate", () => {
   it("brings a fresh database to the latest version and records it", () => {
     expect(schemaVersion(db)).toBe(0);
     migrate(db);
-    expect(schemaVersion(db)).toBe(33);
-    expect(migrations).toHaveLength(33);
+    expect(schemaVersion(db)).toBe(34);
+    expect(migrations).toHaveLength(34);
   });
 
   it("is idempotent when re-run", () => {
@@ -2356,6 +2356,28 @@ describe("schema v29 (P01-T04, P01-R7)", () => {
     expect(() => db.run("UPDATE insights SET llm_impact = 101")).toThrow(/CHECK/);
     expect(() =>
       db.run("UPDATE insights SET llm_reasoning_summary = ?", ["가".repeat(501)]),
+    ).toThrow(/CHECK/);
+  });
+});
+
+describe("schema v34 (RAW-T1, RAW-R3)", () => {
+  it("adds source_versions.raw, NULL for every row so far, and accepts only JSON in it", () => {
+    migrate(db, migrations.slice(0, 33));
+    db.run("INSERT INTO connector_instances (id, kind) VALUES ('c', 'k')");
+    db.run(
+      "INSERT INTO sources (connector_instance_id, namespace, external_id) VALUES ('c', '', 'a')",
+    );
+    db.run(
+      "INSERT INTO source_versions (source_id, version, content_hash, title, body) VALUES (1, 1, 'h', 't', 'b')",
+    );
+    migrate(db, migrations.slice(0, 34));
+    expect(schemaVersion(db)).toBe(34);
+    expect(columns("source_versions")).toContain("raw");
+    expect(db.all("SELECT raw FROM source_versions")).toEqual([{ raw: null }]);
+    expect(() =>
+      db.run(
+        "INSERT INTO source_versions (source_id, version, content_hash, title, body, raw) VALUES (1, 2, 'h2', 't', 'b', 'not json')",
+      ),
     ).toThrow(/CHECK/);
   });
 });

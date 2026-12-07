@@ -75,6 +75,7 @@ export * from "./ask.ts";
 export * from "./explore.ts";
 export * from "./backup-types.ts";
 export * from "./thread.ts";
+export * from "./source-record.ts";
 export type * from "./embedding.ts";
 export type * from "./knowledge-engine.ts";
 export type * from "./vector-index.ts";

@@ -1,6 +1,8 @@
 // I01-R22 `import.*`: the JSONL line parser every import path shares. Synthetic data only.
-import { ChangeSchema, type ImportRecord } from "@pki/contracts";
+import { ChangeSchema, MAX_RAW_TEXT_LENGTH, type ImportRecord } from "@pki/contracts";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   changeKindOf,
@@ -43,6 +45,39 @@ const line = (patch: Record<string, unknown> = {}) => {
   }
   return JSON.stringify(record);
 };
+
+describe("import.raw: the optional raw field (RAW-C1)", () => {
+  const raw = { media_type: "message/rfc822", text: "Subject: x\r\n\r\nbody" };
+
+  it("carries raw to the change with mediaType, and refuses a text over the cap on that line only", () => {
+    const over = { ...raw, text: "a".repeat(MAX_RAW_TEXT_LENGTH + 1) };
+    const { lines, rejected } = parseJsonl([line({ raw }), line({ raw: over }), line()].join("\n"));
+    const first = lines[0]?.change;
+    expect(first?.kind === "upsert" && first.record.raw).toEqual({
+      mediaType: "message/rfc822",
+      text: raw.text,
+    });
+    expect(rejected).toEqual([{ line: 2, code: "schema", field: "raw" }]);
+  });
+});
+
+describe("fixtures/raw-view.jsonl (RAW-C1)", () => {
+  it("parses whole, with a correct content hash on every line and raw on the mail only", () => {
+    const text = readFileSync(
+      resolve(import.meta.dirname, "../../../fixtures/raw-view.jsonl"),
+      "utf8",
+    );
+    const { lines, rejected } = parseJsonl(text);
+    expect(rejected).toEqual([]);
+    expect(lines.map((l) => l.record.source_type)).toEqual([
+      "mail",
+      "messenger",
+      "messenger",
+      "wiki",
+    ]);
+    expect(lines.map((l) => Boolean(l.record.raw))).toEqual([true, false, false, false]);
+  });
+});
 
 describe("import.attachments: the optional attachments field (I02C-C3)", () => {
   const att = { name: "plan.pdf", media_type: "application/pdf", size: 10 };

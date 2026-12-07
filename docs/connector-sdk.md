@@ -110,6 +110,7 @@ export interface Connector {
 | `title`, `body` | 예 | 제목과 정규화된 본문 |
 | `blocks` | 아니오 | 본문 구간과 원래 형식의 위치(아래) |
 | `attachments` | 아니오 | 메일 첨부의 metadata 목록, 0~100개. 원소는 `{ name, mediaType, size }`: `name`은 1~255자로 제어 문자와 `/`, `\`를 담지 못하고(경로가 아니라 마지막 조각만 싣는다), `mediaType`은 127자 이하의 소문자 `type/subtype`(매개변수 없음), `size`는 0 이상의 정수 바이트다. 첨부의 **내용물은 싣지 않는다.** 한도를 넘으면 잘리지 않고 그 레코드가 `schema`로 거부된다. 제품은 `size`와 `mediaType`을 확인하지 않고 글자로만 보여 준다 |
+| `raw` | 아니오 | 원 시스템에서 **받은 그대로의 글자**(메일의 MIME 글, 메신저 API의 JSON 글 등). `{ mediaType, text }`: `mediaType`은 1~127자, `text`는 1~262,144자(UTF-16 단위)다. 한도를 넘거나 빈 글자이거나 모르는 키가 있으면 잘리지 않고 그 레코드가 `schema`로 거부된다. 제품은 `raw`를 **보기 전용**으로 저장해 「원본」 화면에서 글자로 보여 줄 뿐, 찾기·질문·추출·임베딩·근거에 쓰지 않고 내용 해시에도 넣지 않는다(그래서 `raw`만 다른 같은 레코드는 `unchanged`다). 규격 버전은 그대로 2다. 수집기의 책임은 셋이다. ① 받은 그대로의 글자를 넘길 것 ② 첨부 파일의 내용과 자격 증명(토큰, 서명된 주소가 든 머리말)을 싣지 않을 것 ③ 한도를 넘으면 `raw`를 빼고 보낼 것 |
 | `accessScope` | 아니오 | 누가 볼 수 있는지를 원 시스템의 말로 적은 문자열 목록. 비어 있지 않은 배열이고 원소도 빈 문자열이 아니다. 없으면 "알 수 없음"(`null`)이고 가장 엄격하게 다뤄진다. 수집기가 낸 원본이 범위가 없을 때는 배포처의 매핑이 `grade(null)`로 등급을 정한다(site-setup S08) |
 | `sourceType`, `sourceUrl`, `author`, `participants`, `threadId` | 아니오 | 출처 정보 |
 | `createdAt`, `updatedAt` | 아니오 | UTC 오프셋이 붙은 ISO-8601(`2026-01-05T09:00:00Z` 또는 `+09:00`) |
@@ -1029,6 +1030,7 @@ pnpm --filter @pki/desktop build
 | `access_scope` | `accessScope`(가져온 범위) |
 | `source_type`, `source_url`, `author`, `participants`, `thread_id`, `created_at`, `updated_at`, `metadata` | 같은 이름의 camelCase |
 | `attachments`(원소 `{ name, media_type, size }`) | `attachments`(원소 `{ name, mediaType, size }`). JSONL에는 block이 없으므로 첨부 안의 위치는 없다 |
+| `raw`(`{ media_type, text }`) | `raw`(`{ mediaType, text }`). 규칙은 3장 `raw`와 같고, 한도를 넘는 줄은 그 줄만 `schema`로 거부된다 |
 | `operation` | `Change.kind` |
 
 `operation`은 `upsert`, `delete`, `revoke`, `access-revoked` 넷이다. **`revoke`와 `access-revoked`는 다르다.** `revoke`는 `scope-change`(내용은 그대로이고 범위만 좁아짐)가 되어 원본을 지우지 않고, `access-revoked`는 tombstone이 되어 원본의 내용을 지운다. 사용자가 더는 볼 수 없는 원본은 `access-revoked`로 적는다. 줄이 사라진 것은 삭제가 아니다. 원본을 지우려면 `delete` 줄을 적어야 하고, 줄만 지우면 그 원본은 남는다.
