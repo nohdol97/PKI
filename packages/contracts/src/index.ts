@@ -68,6 +68,12 @@ import {
 } from "./backup-types.ts";
 import { DATA_CLASSES, PROVIDER_IDS } from "./provider.ts";
 import { SourceThreadRequestSchema, SourceThreadResponseSchema } from "./thread.ts";
+import {
+  SourceRecordRequestSchema,
+  SourceRecordsRequestSchema,
+  SourceRecordsResponseSchema,
+  SourceRecordViewSchema,
+} from "./source-record.ts";
 
 export * from "./adapter-errors.ts";
 export * from "./analytical-types.ts";
@@ -2321,6 +2327,19 @@ export const routes = {
     path: "/api/sources/thread",
     request: SourceThreadRequestSchema,
     response: SourceThreadResponseSchema,
+  },
+  // RAW-R6, R7: the mail and messenger records as stored, newest arrival first, and one stored version in full
+  sourceRecords: {
+    method: "POST",
+    path: "/api/sources/records",
+    request: SourceRecordsRequestSchema,
+    response: SourceRecordsResponseSchema,
+  },
+  sourceRecord: {
+    method: "POST",
+    path: "/api/sources/record",
+    request: SourceRecordRequestSchema,
+    response: SourceRecordViewSchema,
   },
   wikiEdit: {
     method: "POST",
