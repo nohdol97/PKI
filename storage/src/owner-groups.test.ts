@@ -1,5 +1,5 @@
 // GRA-C3 (R6): the default owner of a collector instance is the owner of the originals that arrive after
-// it was set; an original that was there before stays personal. The trigger of v34 covers every path that
+// it was set; an original that was there before stays personal. The trigger of v35 covers every path that
 // makes a `sources` row, and the tombstone path (a hashed placeholder row) is one of them.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openBetterSqlite3 } from "./adapters/better-sqlite3-driver.ts";

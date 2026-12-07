@@ -194,7 +194,7 @@ flowchart TB
 | 사용자의 교정·승인·기각·직접 추가: 따로 테이블을 두지 않고 대상 행(`user_authored`, 인식 유형 `user-approved`)과 위 이력 행의 줄이며, Insight가 입력으로 쓴 사용자 행은 `insight_user_inputs`로 그 Insight와 잇는다(S01-T02·T03·T04). 입력 화면은 아직 없고 API로만 한다 | 정본 SQLite | **정본** | 복구 불가 |
 | 피드백(`feedback`, P03-T1, 스키마 v32): 종류(여덟 코드), 대상 하나(Insight·항목·사실·관계 가운데 정확히 하나의 외래 키, `ON DELETE CASCADE`), 만든 시각, 취소 시각, 교정이 쓴 이력 줄 번호. 글·이름·값은 없다. 교정("이 지식은 틀렸다/맞다")은 이 테이블에 상태를 두지 않고 위 사용자 교정 입구를 지나 대상 행과 이력 행에 쓰며, 선호("나에게 쓸모 있다/없다")는 이 테이블에만 쓴다. 순위의 선호 입력·피드 숨김·알림 억제 신호는 저장하지 않고 읽을 때 계산한다(`preferenceSignals`). 같은 유형의 피드백에서 미루어 가중하는 유형 단계는 설정 `feedback.learned`(기본 끔) 뒤에 있다([P03 spec](specs/2026-11-23-P03-feedback-learning.md)) | 정본 SQLite | **정본** | 복구 불가. 대상 행이 지워지면 함께 지워진다 |
 | 알림 줄(`notifications`)과 알림 변경 순번(`notify_state`, P02-T1, 스키마 v33): 종류(`insight`·`daily`·`weekly`), 유일한 중복 키(Insight와 그 내용, 또는 요약의 종류와 구간 시작), Insight 하나(`ON DELETE CASCADE`), 상태(`sent`·`digest`·`deferred`·`dismissed`·`withdrawn`)와 사유 코드, 다시 알림 시각, 요약 구간, OS 통로 상태(`queued`→`handed`→`shown`·`unavailable`·`failed`, 또는 `cancelled`), 읽은 시각. 글·이름·인용문은 없고 보일 때마다 읽기 문(용도 `display`)을 지나 Insight에서 가져오며, 요약·리포트의 내용도 저장하지 않고 읽을 때 계산한다. 파생물 종류 `notification`(층 `delivery`, 실행 위치 `canonical`)이라 원본 삭제 때 같은 트랜잭션에서 지우거나 `withdrawn`으로 바꾼다. 설정은 기존 `settings` 표의 `notifications.os`·`notifications.quietHours`·`notifications.snoozeUntil`이다. Electron 쉘로는 건수만 든 메시지 하나(`{type:"notify", id, kind, count, unread}`, 쉘이 키와 값을 정확히 검사하고 답은 `notify-ack`)가 부모 채널로 가고, 토스트와 트레이 툴팁의 문구는 쉘이 가진 고정 틀이라 Insight의 글은 OS로 가지 않는다. 열린 화면은 `GET /api/changes`를 5초마다 읽어(순번 셋과 읽지 않은 수) 바뀌면 다시 읽는다([P02 spec](specs/2026-11-23-P02-notifications-digest-timeline.md)) | 정본 SQLite | 파생(전달 기록) | 알림 줄은 활성 Insight에서 다시 판정해 만들 수 있지만 읽음·닫음·다시 알림은 복구 불가. Insight가 지워지면 줄도 지워진다 |
-| 소유 구분(GRA, 스키마 v34): 그룹 표 `owner_groups`(이름, 출처 `local`·`site`, 상태 `active`·`inactive`), 원본의 소유 키 칸 `sources.owner_group_id`(NULL이 개인), 수집기 인스턴스의 기본 그룹 `connector_instances.owner_group_id`, 그룹 디렉터리의 마지막 결과 `owner_group_state`. 파생물은 소유를 저장하지 않고 계보의 원본에서 읽는다. 원본의 소유 키를 바꿔도 무효화나 재구축은 없다([GRA spec](specs/2026-12-07-GRA-group-assets.md), [ADR 0028](adr/0028-owner-groups-as-source-label.md)) | 정본 SQLite | **정본** | 사용자가 다시 정함(로컬 그룹과 원본의 소유). 배포처 그룹은 디렉터리에서 다시 받는다 |
+| 소유 구분(GRA, 스키마 v35): 그룹 표 `owner_groups`(이름, 출처 `local`·`site`, 상태 `active`·`inactive`), 원본의 소유 키 칸 `sources.owner_group_id`(NULL이 개인), 수집기 인스턴스의 기본 그룹 `connector_instances.owner_group_id`, 그룹 디렉터리의 마지막 결과 `owner_group_state`. 파생물은 소유를 저장하지 않고 계보의 원본에서 읽는다. 원본의 소유 키를 바꿔도 무효화나 재구축은 없다([GRA spec](specs/2026-12-07-GRA-group-assets.md), [ADR 0028](adr/0028-owner-groups-as-source-label.md)) | 정본 SQLite | **정본** | 사용자가 다시 정함(로컬 그룹과 원본의 소유). 배포처 그룹은 디렉터리에서 다시 받는다 |
 | Insight(P01: 유형 이름 `rule`, 사실 줄 `fact_lines`, 이유 요약 `reasoning_summary`, 신뢰도 `confidence`, 시급 기준 날짜 `urgency_date`, 내용이 바뀐 시각 `changed_at`, 설정을 켰을 때만 채워지는 LLM 해석 열 셋 `llm_reasoning_summary`·`llm_impact`·`llm_actionability`(P01-T04). 순위는 저장하지 않고 읽을 때 계산) | 정본 SQLite | **정본**. 내용은 규칙으로 다시 계산할 수 있다 | 재계산 |
 | 작업(job)과 스케줄 상태 | 정본 SQLite | **정본**(운영 상태) | 미완료 작업을 원본에서 다시 등록 |
 | 설정, 동의 기록, 전송 정책 | 정본 SQLite | **정본** | 사용자가 다시 설정 |
@@ -393,6 +393,7 @@ interface SourceRecord {   // 모르는 필드는 거부. 인스턴스 ID·등�
   title: string; body: string; blocks?: { start: number; end: number; locator: NativeLocator }[]
   accessScope?: string[]; sourceType?: string; sourceUrl?: string; author?: string; participants?: string[]
   threadId?: string; createdAt?: string; updatedAt?: string; metadata?: Record<string, unknown>
+  raw?: { mediaType: string; text: string }   // 원 시스템이 준 그대로의 글자, 보기 전용(RAW, ADR 0029)
 }
 type Ref = { namespace: string; externalId: string; revision: number; at: string }
 type Change =
@@ -403,6 +404,8 @@ interface ChangeSet { changes: Change[]; nextCursor: string; hasMore: boolean; c
                       rejected?: { at: string; code: RejectCode }[] }
 // 실패: ConnectorError(retryable), ConnectorRateLimitError(retryAfterMs), ConnectorNotImplementedError
 ```
+
+정본 DB의 `source_versions`는 레코드의 선택 칸 `raw`를 `raw` 칸(JSON, 없으면 NULL, 스키마 v34)에 그 version 줄과 함께 저장한다. `raw`는 내용 해시·키워드 색인·추출·임베딩·근거 밖의 보기 전용 칸이라 같은 줄을 지우는 원본 삭제와 "이전 version 지우기"가 새 코드 없이 함께 지운다.
 
 원본의 정체는 `connector_instance_id + namespace + external_id`다. namespace는 한 인스턴스 안에서 원본 식별자가 유일한 범위(위키 공간, 편지함)이고, 범위가 하나면 빈 문자열이다. 인스턴스 ID는 레코드가 아니라 관리 모듈이 동기화하는 인스턴스에서 붙는다. content hash는 한 원본 안에서 새 version을 만들지 판단하는 데만 쓴다. 내용이 같아도 출처·권한·시점이 다르면 따로 보존한다(이슈 #1 설계 분석 2번). `revision`은 원 시스템이 매긴 개정 번호로 도착 순서를 가리는 데만 쓰고, 제품의 version 번호와 섞지 않는다. Connector는 데이터 등급을 정하지 못한다. access_scope를 채울 뿐이고 등급은 Broker가 계산한다. block의 locator는 I02의 위치표와 같은 모양이다.
 
@@ -668,4 +671,4 @@ Phase 1의 투영 동기화는 "정본을 쓴 뒤 통지하고, 놓친 것은 �
 | 2026-11-24 | 3.2절 벡터 점수 계산에 잠정 예외, 4절 벡터 색인 줄, 5.4절 규격을 `reset`에서 `beginRebuild`·`VectorRebuild`(세대)로 바꾸고 제품 코드의 호출 자리·옵션 `vectorIndexing`·세대 규칙·덧씌운 상태를 적음, 5.4절 재시작 비교의 벡터 줄 | 3.2·4·5.4·7절 | H01-C3(#32), ADR 0026 |
 | 2026-11-24 | 9절 A23의 "틀렸을 때 고칠 곳"에 절전 복귀 알림이 구현됐음을 적음(`resumed` 메시지, 점검 앞당기기만) | 9절 | H02 공용 범위(#33) |
 | 2026-11-24 | 7절 "추출 도중 꺼짐" 행과 A25를 백엔드 잠금과 시작 때 임대 회수에 맞춤 | 7·9절 | P7F-R1·R2(#294) |
-| 2026-12-07 | 4절 저장 표에 소유 구분 줄(`owner_groups`·`owner_group_state`·`sources.owner_group_id`, 스키마 v34)을, 8절 "접근 범위를 넘는 연결"에 소유 구분은 접근 통제가 아니라는 문장을 더함 | 4·8절 | GRA-T1, ADR 0028 |
+| 2026-12-07 | 4절 저장 표에 소유 구분 줄(`owner_groups`·`owner_group_state`·`sources.owner_group_id`, 스키마 v35)을, 8절 "접근 범위를 넘는 연결"에 소유 구분은 접근 통제가 아니라는 문장을 더함 | 4·8절 | GRA-T1, ADR 0028 |

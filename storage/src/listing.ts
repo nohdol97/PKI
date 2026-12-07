@@ -7,7 +7,8 @@ import type { SqlDriver } from "./sql-driver.ts";
 
 const COLUMNS =
   "v.id, s.connector_instance_id AS connectorId, s.namespace, s.external_id AS externalId, v.title, COALESCE(s.owner_group_id, 'personal') AS owner";
-const IS_LATEST = "v.id = (SELECT max(id) FROM source_versions WHERE source_id = v.source_id)";
+export const IS_LATEST =
+  "v.id = (SELECT max(id) FROM source_versions WHERE source_id = v.source_id)";
 
 /**
  * The newest `limit` sources; with `before`, only those whose latest version id is below it (X02B-R4); with

@@ -15,6 +15,7 @@ import {
   EvidenceViewSchema,
   MAX_ATTACHMENT_MEDIA_TYPE_LENGTH,
   MAX_ATTACHMENT_NAME_LENGTH,
+  MAX_RAW_TEXT_LENGTH,
   NativeLocatorSchema,
   rejectedPositionValid,
   SourceRecordSchema,
@@ -413,4 +414,29 @@ describe("CONNECTOR_KIND_PATTERN (I05-R7)", () => {
       expect(CONNECTOR_KIND_PATTERN.test(kind)).toBe(false);
     },
   );
+});
+
+describe("raw payload (RAW-C1)", () => {
+  const raw = { mediaType: "message/rfc822", text: "Subject: x\r\n\r\nbody" };
+
+  it("accepts a record with raw, and keeps the SDK version 2", () => {
+    expect(SourceRecordSchema.parse({ ...record, raw }).raw).toEqual(raw);
+    expect(SourceRecordSchema.safeParse(record).success).toBe(true);
+    expect(CONNECTOR_SDK_VERSION).toBe(2);
+  });
+
+  it("refuses an empty text, a text one unit over the cap, and an unknown key, whole", () => {
+    const text = (n: number) => "a".repeat(n);
+    expect(
+      SourceRecordSchema.safeParse({ ...record, raw: { ...raw, text: text(MAX_RAW_TEXT_LENGTH) } })
+        .success,
+    ).toBe(true);
+    for (const bad of [
+      { ...raw, text: "" },
+      { ...raw, text: text(MAX_RAW_TEXT_LENGTH + 1) },
+      { ...raw, extra: 1 },
+    ]) {
+      expect(SourceRecordSchema.safeParse({ ...record, raw: bad }).success).toBe(false);
+    }
+  });
 });

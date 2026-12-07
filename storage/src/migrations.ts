@@ -1916,12 +1916,20 @@ const v33: Migration = (db) => {
   `);
 };
 
+// RAW-R3: the origin system's text as received, JSON `{mediaType, text}`, NULL for every row so far. Outside the
+// content hash and the keyword index; it goes with its row (delete, prune, backup, encryption).
+const v34: Migration = (db) => {
+  db.exec(`
+    ALTER TABLE source_versions ADD COLUMN raw TEXT CHECK (raw IS NULL OR json_valid(raw));
+  `);
+};
+
 // GRA-R1: who an original belongs to. `owner_groups` names the groups (a local one the user made, a site one
 // the fork's directory gave); `sources.owner_group_id` is the one owner key of an original, NULL for personal;
 // `connector_instances.owner_group_id` is the default of its new originals, which the trigger copies at insert so
 // that every path making a source row (three of them) takes it. `owner_group_state` is the directory's last
 // result. Additive: no existing row changes, every old original and instance stays personal.
-const v34: Migration = (db) => {
+const v35: Migration = (db) => {
   db.exec(`
     CREATE TABLE owner_groups (
       id TEXT PRIMARY KEY,
@@ -1983,6 +1991,7 @@ export const migrations: readonly Migration[] = [
   v32,
   v33,
   v34,
+  v35,
 ];
 
 export function schemaVersion(db: SqlDriver): number {

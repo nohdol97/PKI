@@ -31,6 +31,8 @@ export interface StoredRecord {
   blocks?: readonly unknown[] | undefined;
   /** Author, participants, times and the like; kept with the version, not part of the hash. */
   provenance?: Readonly<Record<string, unknown>> | undefined;
+  /** The origin system's text as received; shown only, outside the hash and the keyword index (RAW-R3, R4). */
+  raw?: { mediaType: string; text: string } | undefined;
   /**
    * Who may see it. Absent: the row's scope is left alone. null: unknown (the
    * strictest). The scope is the source's, not the version's (I01-R13).
@@ -239,10 +241,12 @@ export function saveSourceRecord(
   }
   const version = nextSourceVersion(db, sourceId);
   const meta = record.provenance ? stableJson(record.provenance) : "{}";
+  // `raw` is named only when there is one: a row without it leaves the column NULL (RAW-R3)
+  const raw = record.raw ? [stableJson(record.raw)] : [];
   db.run(
     `INSERT INTO source_versions
-       (source_id, version, content_hash, title, body, revision, record_schema_version, meta, blocks)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (source_id, version, content_hash, title, body, revision, record_schema_version, meta, blocks${raw.length > 0 ? ", raw" : ""})
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?${raw.length > 0 ? ", ?" : ""})`,
     [
       sourceId,
       version,
@@ -253,6 +257,7 @@ export function saveSourceRecord(
       record.schemaVersion ?? 1,
       meta === "{}" ? null : meta,
       record.blocks && record.blocks.length > 0 ? stableJson(record.blocks) : null,
+      ...raw,
     ],
   );
   if (revision !== undefined) raiseLastRevision(db, sourceId, revision);

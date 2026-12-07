@@ -90,6 +90,7 @@ function accept(
           attachments: record.attachments,
         },
         accessScope: record.accessScope ?? null,
+        raw: record.raw,
       },
       options,
     );

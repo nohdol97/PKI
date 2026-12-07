@@ -8,6 +8,7 @@
 import { z } from "zod";
 import {
   AttachmentSchema,
+  RawPayloadSchema,
   ISO_WITH_OFFSET as isoWithOffset,
   MAX_ATTACHMENTS,
 } from "./connector.ts";
@@ -45,6 +46,10 @@ export const ImportRecordSchema = z
         }),
       )
       .max(MAX_ATTACHMENTS)
+      .optional(),
+    /** The origin system's text as received (RAW-R2): the record's `raw` with `media_type`. */
+    raw: RawPayloadSchema.omit({ mediaType: true })
+      .extend({ media_type: RawPayloadSchema.shape.mediaType })
       .optional(),
     connector_instance_id: z.string().min(1).max(MAX_INSTANCE_ID_LENGTH),
     operation: z.enum(["upsert", "delete", "revoke", "access-revoked"]),

@@ -81,7 +81,7 @@ flowchart LR
   LABEL --> READS
 ```
 
-### 저장 (마이그레이션 v34)
+### 저장 (마이그레이션 v35)
 
 - `owner_groups(id TEXT PRIMARY KEY, name TEXT NOT NULL, origin TEXT NOT NULL CHECK (origin IN ('local','site')), state TEXT NOT NULL CHECK (state IN ('active','inactive')), created_at TEXT NOT NULL)`
 - `sources.owner_group_id TEXT REFERENCES owner_groups(id)` — NULL이 개인. 있던 원본은 모두 NULL.
@@ -153,7 +153,7 @@ export interface SiteRegistration {
 
 ### 저장과 관리 (T1)
 
-- **GRA-R1 스키마.** 마이그레이션 v34가 위 표와 칸을 더한다. 있던 원본과 인스턴스는 모두 개인(NULL)이다. 옛 마이그레이션은 고치지 않는다.
+- **GRA-R1 스키마.** 마이그레이션 v35가 위 표와 칸을 더한다. 있던 원본과 인스턴스는 모두 개인(NULL)이다. 옛 마이그레이션은 고치지 않는다.
 - **GRA-R2 로컬 그룹.** 디렉터리가 등록되지 않았으면 `createOwnerGroup`이 `local:` ID의 그룹을 만든다. 이름은 앞뒤 공백을 뗀 1~80자이고(`name-invalid`), 활성 그룹 사이에서 겹치지 않는다(`name-taken`). `renameOwnerGroup`도 같은 규칙이다.
 - **GRA-R3 지우기.** `removeOwnerGroup`은 한 트랜잭션에서 그 그룹의 원본을 개인으로 돌리고, 그 그룹을 기본값으로 둔 인스턴스의 기본값을 비우고, 그룹 행을 지운다. 원본·version·tombstone은 건드리지 않는다. 응답의 `reverted`는 그 그룹의 원본 중 범위 정책의 `display` 판정이 보여 주는 것의 수다(숨겨진 원본과 지워진 원본도 개인으로 돌아가지만 세지 않는다). 지울 수 있는 것은 로컬 그룹과 소속 아님인 배포처 그룹이다. 활성 배포처 그룹은 `site-managed`.
 - **GRA-R4 넣기·빼기.** `assignOwner`는 `sourceIds`(「원본」 목록이 보여 주는 ID) 가운데 지금 보이는(`visible`, display) 원본의 소유 키를 바꾸고 바꾼 수를 답한다. 보이지 않거나 없는 ID는 조용히 건너뛴다(있고 없음을 알리지 않는다). 대상 그룹이 없으면 `group-unknown`, 소속 아님이면 `group-inactive`. `"personal"`로는 언제나 옮길 수 있다. 무효화·재추출·투영 재구축을 일으키지 않는다.
@@ -183,7 +183,7 @@ export interface SiteRegistration {
 
 ### T1
 
-- **GRA-C1**(R1) v33의 정본에 원본 둘이 있을 때 마이그레이션을 돌리면, `user_version`이 34이고 두 원본의 `owner_group_id`가 NULL이며 `owner_groups`가 비어 있다.
+- **GRA-C1**(R1) v34의 정본에 원본 둘이 있을 때 마이그레이션을 돌리면, `user_version`이 35이고 두 원본의 `owner_group_id`가 NULL이며 `owner_groups`가 비어 있다.
 - **GRA-C2**(R2·R3·R4·R5) 그룹을 만들고 원본 둘을 넣으면 `ownerGroups`가 그 그룹의 수 2를 답한다. 그 그룹을 지우면 답이 `reverted: 2`이고, 두 원본과 그 version이 그대로 있으며 소유 키가 `personal`이다.
 - **GRA-C3**(R6) 인스턴스의 기본 그룹을 정한 뒤 그 인스턴스로 새 원본 하나를 저장하면 그 원본의 소유 키가 그 그룹이고, 먼저 있던 원본은 `personal`이다.
 - **GRA-C4**(R7·R8·R9) 그룹 둘을 답하는 가짜 디렉터리로 시작하면 두 `site:` 그룹이 활성으로 나오고 `createOwnerGroup`이 `site-managed`다. 디렉터리가 하나만 답한 뒤 새로 고치면 다른 하나가 소속 아님이 되고, 그 그룹의 원본은 그대로 그 소유 키로 보이며, 그 그룹으로 넣기는 `group-inactive`다. 디렉터리가 예외를 던진 뒤 새로 고치면 `directory`가 `unavailable`·`directory-failed`이고 그룹 목록이 직전과 같다.
@@ -212,7 +212,7 @@ export interface SiteRegistration {
 | 작업 | 내용(산출물 하나) | 선행 | 완료 기준 | 기대하는 검증 증거 |
 |---|---|---|---|---|
 | T0 | 이 스펙, ADR 0028, S50, 문서 색인 | — | (문서 시험 통과) | `tooling/docs`의 site-setup 시험 통과 |
-| T1 | 저장·계약·백엔드의 그룹 관리: 마이그레이션 v34, `storage/src/owner-groups.ts`, 계약과 여덟 경로, 처리기, 등록의 `ownerGroups`와 반영, 문서(R16) | T0 | C1~C5 | `storage`·`backend`·`contracts`의 해당 단위 시험 출력, C5의 변이 한 번 |
+| T1 | 저장·계약·백엔드의 그룹 관리: 마이그레이션 v35, `storage/src/owner-groups.ts`, 계약과 여덟 경로, 처리기, 등록의 `ownerGroups`와 반영, 문서(R16) | T0 | C1~C5 | `storage`·`backend`·`contracts`의 해당 단위 시험 출력, C5의 변이 한 번 |
 | T2 | 프로그램 전체의 표시와 걸러 보기: `ownersOfVersions`·`withOwner`, 원본 찾기·질문·탐색의 `owner`, 원본 답의 `owner`/`owners` | T1 | C6~C8 | `backend`의 읽기·질문·탐색 시험 출력 |
 | T3 | 화면: 「그룹 자산」 탭, 세 화면의 고르기와 표시, 단위 시험, E2E 하나, 접근성 목록 | T1, T2 | C9, C10 | `apps/web` 단위 시험과 `pnpm e2e`(브라우저)의 해당 파일 출력, PR 직전 전체 실행 |
 
@@ -228,3 +228,4 @@ T1은 정본의 마이그레이션을 담는다. 있던 자료를 바꾸지 않�
 | 2026-12-07 | T2 구현 메모: 탐색 항목 목록은 게이트 전체가 아니라 항목 하나의 판정에만 감싼 등록부를 쓴다(별칭 사실은 원래 게이트로 판정). 질문은 검색·답변 판정과 조회 모두 감싼 등록부로 돌린다. 근거 보기·탐색 원본 보기는 `sourceVersion.owner`로 소유 키를 싣는다 | 구현 중 정한 최소 선택 |
 | 2026-12-07 | T3 구현 메모: 그룹 목록은 앱 틀이 한 번 읽고 화면이 바뀔 때마다 다시 읽어 세 화면의 고르기와 이름 표시가 같은 목록을 쓴다. 「그룹 자산」의 원본 목록은 한 번에 하나씩 넣는다("넣을 그룹" 고르기 뒤 줄마다 "그룹에 넣기"). 탐색의 항목 줄은 `owners`의 그룹 이름을, 근거 보기·탐색의 원본 보기는 원본의 이름을 붙인다 | 구현 중 정한 최소 선택 |
 | 2026-12-07 | 리뷰 반영: R3의 `reverted`는 raw 변경 수가 아니라 `display`가 보여 주는 원본 수. C5에 열린 원본 하나와 거절된 원본 하나를 가진 그룹을 지우면 `reverted: 1`을 추가. `owner_groups`·`owner_group_state`는 파생물 적용 범위표에서 operational로 분류 | 독립 리뷰 F1, 전체 시험 실패 |
+| 2026-12-07 | 마이그레이션 번호를 v34에서 v35로 다시 매김: RAW(#382 원문 조회)가 먼저 머지돼 `source_versions.raw`가 v34가 됐고, GRA의 표·칸·트리거는 그 뒤 v35다. SQL은 그대로, C1은 v34 DB에서 v35로 올리는 기준으로 바뀜 | RAW 머지 선행(번호 공간 규칙) |

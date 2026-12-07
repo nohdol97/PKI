@@ -41,8 +41,8 @@ describe("migrate", () => {
   it("brings a fresh database to the latest version and records it", () => {
     expect(schemaVersion(db)).toBe(0);
     migrate(db);
-    expect(schemaVersion(db)).toBe(34);
-    expect(migrations).toHaveLength(34);
+    expect(schemaVersion(db)).toBe(35);
+    expect(migrations).toHaveLength(35);
   });
 
   it("is idempotent when re-run", () => {
@@ -232,7 +232,7 @@ describe("schema v2 (V01-T04)", () => {
       "rescan_pending", // v17
       "deletions_may_be_missed", // v17
       "configured_scope", // v19
-      "owner_group_id", // v34
+      "owner_group_id", // v35
     ]);
     expect(notNull("connector_instances", "kind")).toBe(true);
     expect(notNull("connector_instances", "cursor")).toBe(false);
@@ -2363,9 +2363,31 @@ describe("schema v29 (P01-T04, P01-R7)", () => {
   });
 });
 
-describe("schema v34 (GRA-C1)", () => {
-  it("GRA-C1: a v33 database with two sources keeps both personal and gets an empty owner_groups", () => {
+describe("schema v34 (RAW-T1, RAW-R3)", () => {
+  it("adds source_versions.raw, NULL for every row so far, and accepts only JSON in it", () => {
     migrate(db, migrations.slice(0, 33));
+    db.run("INSERT INTO connector_instances (id, kind) VALUES ('c', 'k')");
+    db.run(
+      "INSERT INTO sources (connector_instance_id, namespace, external_id) VALUES ('c', '', 'a')",
+    );
+    db.run(
+      "INSERT INTO source_versions (source_id, version, content_hash, title, body) VALUES (1, 1, 'h', 't', 'b')",
+    );
+    migrate(db, migrations.slice(0, 34));
+    expect(schemaVersion(db)).toBe(34);
+    expect(columns("source_versions")).toContain("raw");
+    expect(db.all("SELECT raw FROM source_versions")).toEqual([{ raw: null }]);
+    expect(() =>
+      db.run(
+        "INSERT INTO source_versions (source_id, version, content_hash, title, body, raw) VALUES (1, 2, 'h2', 't', 'b', 'not json')",
+      ),
+    ).toThrow(/CHECK/);
+  });
+});
+
+describe("schema v35 (GRA-C1)", () => {
+  it("GRA-C1: a v34 database with two sources keeps both personal and gets an empty owner_groups", () => {
+    migrate(db, migrations.slice(0, 34));
     db.run("INSERT INTO connector_instances (id, kind) VALUES ('c', 'test-fixtures')");
     db.run(
       "INSERT INTO sources (connector_instance_id, namespace, external_id) VALUES ('c', '', 'a')",
@@ -2374,7 +2396,7 @@ describe("schema v34 (GRA-C1)", () => {
       "INSERT INTO sources (connector_instance_id, namespace, external_id) VALUES ('c', '', 'b')",
     );
     migrate(db);
-    expect(schemaVersion(db)).toBe(34);
+    expect(schemaVersion(db)).toBe(35);
     expect(db.all("SELECT owner_group_id AS o FROM sources")).toEqual([{ o: null }, { o: null }]);
     expect(db.all("SELECT count(*) AS n FROM owner_groups")).toEqual([{ n: 0 }]);
   });

@@ -1253,6 +1253,9 @@ function createHandlers(options: ServerOptions, preparations: Set<AbortControlle
     exploreNames: async (request) => explore.names(request),
     semanticPage: async (request) => gate.semanticPage(request),
     sourcesPage: async (request) => gate.sourcesPage(request),
+    sourceRecords: async (request) => gate.sourceRecords(request),
+    sourceRecord: async ({ versionId }) =>
+      gate.sourceRecord(versionId) ?? { error: "not-found" as const },
     activityPage: async ({ before }) =>
       listProviderCallPage(options.db, { before, limit: LIST_PAGE_SIZE }),
     sourceThread: async ({ versionId }) =>
