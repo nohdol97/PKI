@@ -159,8 +159,8 @@ describe("탐색 목록 (X02-C3a ①, ②)", () => {
     const { api, calls } = fake({
       exploreItems: (request) =>
         (request as { after?: number }).after === undefined
-          ? { items: [{ id: 1, type: "Project", name: "가" }], next: 1 }
-          : { items: [{ id: 2, type: "Project", name: "나" }], next: null },
+          ? { items: [{ id: 1, type: "Project", name: "가", owners: [] }], next: 1 }
+          : { items: [{ id: 2, type: "Project", name: "나", owners: [] }], next: null },
     });
     const first = await searchPage(api, "ㅇ");
     expect(calls[0]).toEqual(["exploreItems", { query: "ㅇ" }]);
@@ -178,8 +178,8 @@ describe("탐색 목록 (X02-C3a ①, ②)", () => {
     const { api, calls } = fake({
       exploreItems: (request) =>
         (request as { after?: number }).after === undefined
-          ? { items: [{ id: 1, type: "Project", name: "가" }], next: 1 }
-          : { items: [{ id: 2, type: "Project", name: "나" }], next: null },
+          ? { items: [{ id: 1, type: "Project", name: "가", owners: [] }], next: 1 }
+          : { items: [{ id: 2, type: "Project", name: "나", owners: [] }], next: null },
     });
     const first = await searchPage(api, "미리내");
     // the input box now reads "물결", but nothing was submitted

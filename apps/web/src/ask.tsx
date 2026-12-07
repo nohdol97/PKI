@@ -10,6 +10,7 @@ import { readAskEvents } from "./ask-stream.ts";
 import { createLatest } from "./latest.ts";
 import { citationSource, SourceView } from "./evidence-view.tsx";
 import { useNav, type Nav } from "./nav.tsx";
+import { OwnerSelect, OwnerTag, ownerFilter } from "./owner-select.tsx";
 import { PaneHead } from "./panes.tsx";
 import {
   answerText,
@@ -115,6 +116,8 @@ export interface AskForm {
   from: string;
   to: string;
   acknowledgeUnverified?: boolean;
+  /** GRA-R15: "" (all) or an owner key; absent is all. */
+  owner?: string;
 }
 
 /** The start of a day (`from`) or its last millisecond (`to`) as the user's local clock reads it, as an instant. */
@@ -134,6 +137,7 @@ export function buildRequest(form: AskForm): AskRequest {
     ...(form.from ? { from: localDay(form.from, false) } : {}),
     ...(form.to ? { to: localDay(form.to, true) } : {}),
     ...(form.acknowledgeUnverified ? { acknowledgeUnverified: true } : {}),
+    ...ownerFilter(form.owner ?? ""),
   };
 }
 
@@ -162,6 +166,7 @@ export function AskResults({
   const marked = (kind: "stale" | "conflict", versionId: number) =>
     hits?.notes.some((n) => n.kind === kind && "versionId" in n && n.versionId === versionId);
   const titleOf = (versionId: number) => hits?.hits.find((h) => h.versionId === versionId)?.title;
+  const ownerOf = (versionId: number) => hits?.hits.find((h) => h.versionId === versionId)?.owner;
   const said = answer ? answerText(answer.status, answer.reason) : null;
   return (
     <>
@@ -213,8 +218,9 @@ export function AskResults({
                   <strong>{`[${i + 1}]`}</strong> <bdi>{s.citation.quote}</bdi>
                 </p>
                 <p className="src">
-                  <bdi>{titleOf(s.citation.versionId) ?? ""}</bdi> (version {s.citation.version},
-                  위치 {s.citation.start}–{s.citation.end})
+                  <bdi>{titleOf(s.citation.versionId) ?? ""}</bdi>{" "}
+                  <OwnerTag owner={ownerOf(s.citation.versionId) ?? "personal"} />
+                  (version {s.citation.version}, 위치 {s.citation.start}–{s.citation.end})
                 </p>
                 <button type="button" onClick={() => onOpenSource?.(i)}>
                   원본 보기
@@ -238,8 +244,8 @@ export function AskResults({
             <ol aria-label="적중 목록">
               {hits.hits.map((h) => (
                 <li key={h.versionId}>
-                  <bdi>{h.title}</bdi> (version {h.version}){" "}
-                  {marked("stale", h.versionId) && <strong>낡음</strong>}{" "}
+                  <bdi>{h.title}</bdi> <OwnerTag owner={h.owner} />
+                  (version {h.version}) {marked("stale", h.versionId) && <strong>낡음</strong>}{" "}
                   {marked("conflict", h.versionId) && <strong>충돌</strong>}
                   <br />
                   <span>찾은 전략: {h.strategies.map(strategyText).join(", ")}</span>
@@ -387,6 +393,7 @@ export function Ask({ api }: { api: ApiClient }) {
               ))}
             </select>
           </label>
+          <OwnerSelect value={form.owner ?? ""} onChange={(owner) => setForm({ ...form, owner })} />
           <label>
             {ASK_FROM}{" "}
             <input

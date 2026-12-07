@@ -1,4 +1,4 @@
-// UI01-C4 (R3, R6): the frame around the screens: one nav with the eleven buttons as they were,
+// UI01-C4 (R3, R6): the frame around the screens: one nav with the twelve buttons,
 // the screen inside main > div.pane-list, a status line without a live role, nothing else added.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -15,6 +15,7 @@ const NAMES = [
   "탐색",
   "지식 검토",
   "유형 정의",
+  "그룹 자산",
   "활동",
   "설정",
 ];
@@ -24,7 +25,7 @@ const html = renderToStaticMarkup(
 );
 
 describe("the app frame", () => {
-  it("has one nav whose eleven buttons keep their order, each an icon then its name, the first screen current", () => {
+  it("has one nav whose twelve buttons keep their order, each an icon then its name, the first screen current", () => {
     expect(html.match(/<nav[ >]/g)).toHaveLength(1);
     const nav = /<nav[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? "";
     const buttons = [...nav.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)];

@@ -3,12 +3,13 @@
 // imported text: React text nodes inside <bdi> only (V02-R15). Nothing is stored: the search, the chosen item and
 // the filters live in this component until the user leaves the screen (X02-D2).
 import type { EvidenceSource, RouteResponse } from "@pki/contracts";
-import { useEffect, useMemo, useState, type FormEvent, type Ref } from "react";
+import { Fragment, useEffect, useMemo, useState, type FormEvent, type Ref } from "react";
 import { ApiError, type ApiClient } from "./api.ts";
 import { EntityCuration } from "./entity-curation.tsx";
 import { ItemFeedback } from "./feedback.tsx";
 import { SOURCE_GONE } from "./evidence-text.ts";
 import { SourceView, useFocusOn } from "./evidence-view.tsx";
+import { OwnerSelect, OwnerTag, ownerFilter } from "./owner-select.tsx";
 import { DETAIL_HINT, DetailPane, PaneHead, Props, Row as PaneRow } from "./panes.tsx";
 import {
   directionText,
@@ -49,6 +50,8 @@ export interface ItemsPage {
   next: number | null;
   /** The submitted query that made this list; "더 보기" continues with it. */
   query: string;
+  /** The owner pick that made it (GRA-R15), "" or absent for all; "더 보기" continues with it too. */
+  owner?: string;
 }
 export type ListState =
   { status: "loading" } | { status: "failed"; error: string } | ({ status: "ready" } & ItemsPage);
@@ -71,18 +74,20 @@ export async function searchPage(
   api: ApiClient,
   query: string,
   current?: ItemsPage,
+  owner = "",
 ): Promise<ItemsPage> {
   const text = query.trim();
   const page = await api("exploreItems", {
     ...(text ? { query: text } : {}),
     ...(current?.next ? { after: current.next } : {}),
+    ...ownerFilter(owner),
   });
-  return { items: [...(current?.items ?? []), ...page.items], next: page.next, query };
+  return { items: [...(current?.items ?? []), ...page.items], next: page.next, query, owner };
 }
 
 /** The page after `list`, for the query that made it (not the input's current text). */
 export const searchMore = (api: ApiClient, list: ItemsPage): Promise<ItemsPage> =>
-  searchPage(api, list.query, list);
+  searchPage(api, list.query, list, list.owner ?? "");
 
 /** The lines the relation-type filter leaves on (the screen filters; the API does not). */
 export const shownEdges = (edges: readonly Edge[], off: ReadonlySet<string>): Edge[] =>
@@ -180,6 +185,12 @@ export function ItemList({
               meta={
                 <>
                   {i.type}
+                  {i.owners.map((o) => (
+                    <Fragment key={o}>
+                      {o !== "personal" && " · "}
+                      <OwnerTag owner={o} />
+                    </Fragment>
+                  ))}
                   {i.alias !== null && (
                     <>
                       {" · "}
@@ -480,9 +491,9 @@ export function createExploreSession(api: ApiClient, show: ExploreShow) {
     );
   };
   return {
-    search(text: string) {
+    search(text: string, owner = "") {
       show.list({ status: "loading" });
-      listed(() => searchPage(api, text));
+      listed(() => searchPage(api, text, undefined, owner));
     },
     more(list: ListState) {
       if (list.status === "ready") listed(() => searchMore(api, list));
@@ -525,6 +536,7 @@ export function Explore({ api }: { api: ApiClient }) {
   const nav = useNav();
   const wanted = nav.target("explore")?.itemId;
   const [query, setQuery] = useState("");
+  const [owner, setOwner] = useState("");
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [depth, setDepth] = useState(1);
   const [read, setRead] = useState<Read>();
@@ -568,7 +580,7 @@ export function Explore({ api }: { api: ApiClient }) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    session.search(query);
+    session.search(query, owner);
   };
   return (
     <>
@@ -584,6 +596,7 @@ export function Explore({ api }: { api: ApiClient }) {
             <label>
               {EXPLORE_SEARCH} <input value={query} onChange={(e) => setQuery(e.target.value)} />
             </label>{" "}
+            <OwnerSelect value={owner} onChange={setOwner} />{" "}
             <button type="submit">{EXPLORE_SEARCH_SUBMIT}</button>
           </form>
           <ItemList

@@ -1,6 +1,6 @@
 // A11Y-C1..C4 in the browser: every menu screen (with its data shown) and the opened evidence source are scanned
 // with axe (WCAG 2.1 A/AA tags) and must have no serious/critical violation outside the exception list; one
-// keyboard-only flow reaches the evidence source. Two seeded stacks (A11Y-D4): k02-seed for ten screens plus the
+// keyboard-only flow reaches the evidence source. Two seeded stacks (A11Y-D4): k02-seed for eleven screens plus the
 // evidence view and the keyboard flow, p02-seed for 알림. The browser project only (not in the electron testMatch).
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -22,7 +22,7 @@ const HELD_SCREENS = ["홈", "알림", "위키", "점검"];
 type ScanException = { screen: string; rule: string; selector: string; reason: string };
 const EXCEPTIONS: ScanException[] = [];
 
-// The ten screens of stack A and the readiness hint that shows the screen's data; 알림 is scanned on stack B.
+// The eleven screens of stack A and the readiness hint that shows the screen's data; 알림 is scanned on stack B.
 const STACK_A: { name: string; ready: (page: Page) => Locator }[] = [
   {
     name: "홈",
@@ -52,6 +52,10 @@ const STACK_A: { name: string; ready: (page: Page) => Locator }[] = [
   {
     name: "유형 정의",
     ready: (p) => p.getByRole("region", { name: "항목 종류" }).getByRole("listitem").first(),
+  },
+  {
+    name: "그룹 자산",
+    ready: (p) => p.getByRole("list", { name: "그룹 목록" }).getByRole("button").first(),
   },
   {
     name: "활동",
@@ -168,10 +172,10 @@ test("a11y.e2e: the exception list is well formed and the menu has exactly the s
   }
 });
 
-test("a11y.e2e: ten screens and the opened evidence source have no serious or critical violation", async ({
+test("a11y.e2e: eleven screens and the opened evidence source have no serious or critical violation", async ({
   page,
 }) => {
-  test.setTimeout(240_000); // eleven scans on one stack; each axe run is slow on a loaded machine
+  test.setTimeout(240_000); // twelve scans on one stack; each axe run is slow on a loaded machine
   const stack = await startStack(K02_SEED, []);
   try {
     const matched = new Set<ScanException>();
