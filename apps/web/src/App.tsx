@@ -55,6 +55,7 @@ import { PaneHead } from "./panes.tsx";
 import { SemanticReview } from "./semantic-review.tsx";
 import { Ontology } from "./ontology.tsx";
 import { MoreButton, usePaged } from "./paged-list.tsx";
+import { RawRecords } from "./raw-view.tsx";
 import { invalidationText } from "./job-text.ts";
 import { FeedbackLearnedSetting } from "./feedback-settings.tsx";
 import { writeInsightInterpret } from "./insight-settings.ts";
@@ -538,6 +539,7 @@ function Sources({ api }: { api: ApiClient }) {
           />
         )}
       </div>
+      <RawRecords api={api} refresh={stored.shown?.rows} />
     </>
   );
 }

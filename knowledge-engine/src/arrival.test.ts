@@ -7,6 +7,7 @@ import type { Change, SourceRecord } from "@pki/contracts";
 import {
   canonicalTransaction,
   findSourceId,
+  findSources,
   identityKey,
   listInvalidations,
   migrate,
@@ -567,5 +568,35 @@ describe("source.provenance", () => {
     upsert(1, { author: "someone" });
     del(2);
     expect(count("source_versions")).toBe(0);
+  });
+});
+
+describe("source.raw (RAW-C2, RAW-C3)", () => {
+  const MARK = "zqvrawmark";
+  const raw = (text: string) => ({ mediaType: "message/rfc822", text });
+  const stored = () =>
+    db.all("SELECT raw FROM source_versions ORDER BY id").map((r) => r.raw as string | null);
+
+  it("stores raw with the version, keeps the first raw when only raw differs, and leaves none after a delete", () => {
+    upsert(1, { raw: raw(`X-Header: ${MARK}`) });
+    expect(JSON.parse(stored()[0] as string)).toEqual(raw(`X-Header: ${MARK}`));
+    // raw is outside the content hash: same title and body, other raw => unchanged
+    expect(upsert(1, { raw: raw("other") })).toMatchObject({ outcome: "unchanged" });
+    expect(stored()).toHaveLength(1);
+    expect(JSON.parse(stored()[0] as string).text).toBe(`X-Header: ${MARK}`);
+    del(2);
+    const everywhere = JSON.stringify([
+      db.all("SELECT * FROM source_versions"),
+      db.all("SELECT * FROM tombstones"),
+    ]);
+    expect(everywhere).not.toContain(MARK);
+  });
+
+  it("stores NULL for a record without raw, and keeps raw out of the keyword search (display only)", () => {
+    upsert(1, { body: "bodyword", raw: raw(`only ${MARK} here`) });
+    upsert(1, { externalId: "e2", body: "plain" });
+    expect(stored()).toEqual([expect.any(String), null]);
+    expect(findSources(db, MARK)).toEqual([]);
+    expect(findSources(db, "bodyword")).toHaveLength(1);
   });
 });

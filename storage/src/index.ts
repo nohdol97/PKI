@@ -25,6 +25,7 @@ export {
   listSources,
   type ProviderCallRow,
 } from "./listing.ts";
+export { listSourceRecords, readSourceRecordView } from "./source-records.ts";
 export { deleteConsent, readConsent, saveConsent, type StoredConsent } from "./consents.ts";
 export { readSetting, writeSetting } from "./settings.ts";
 export {

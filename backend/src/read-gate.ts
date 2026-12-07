@@ -32,8 +32,10 @@ import {
   listSemanticItems,
   listSemanticMembers,
   listSemanticRelations,
+  listSourceRecords,
   listSources,
   readEvidenceSource,
+  readSourceRecordView,
   readItem,
   readOntologyElementById,
   readInsightEvidence,
@@ -110,6 +112,10 @@ export interface ReadGate {
   semanticPage(request: RouteRequest<"semanticPage">): RouteResponse<"semanticPage">;
   /** One page of the source list, newest first, over the sources shown (X02B-R4). */
   sourcesPage(request: RouteRequest<"sourcesPage">): RouteResponse<"sourcesPage">;
+  /** One page of the mail and messenger records, newest arrival first, over the versions shown (RAW-R6, R8). */
+  sourceRecords(request: RouteRequest<"sourceRecords">): RouteResponse<"sourceRecords">;
+  /** One stored version in full; undefined when it is absent, deleted or not shown: the one answer for each (RAW-R7, R8). */
+  sourceRecord(versionId: number): RouteResponse<"sourceRecord"> | undefined;
   /**
    * The merge candidates (S02-R24, R25): a pair is listed only when both items and every member of their two groups
    * are shown and the policy lets the two groups' sources be put together; one with a hidden end is left out whole.
@@ -476,6 +482,23 @@ export function createReadGate(
         next: rows.length > LIST_PAGE_SIZE || capped ? (page.at(-1)?.id ?? null) : null,
       };
     },
+    sourceRecords({ kind, before }) {
+      const { rows, capped } = scanned(
+        (n) =>
+          listSourceRecords(db, n, { kind, before }).map((row) => ({ id: row.versionId, row })),
+        "source",
+        "display",
+        LIST_PAGE_SIZE + 1,
+      );
+      const page = rows.slice(0, LIST_PAGE_SIZE);
+      // the same `next` rule as `sourcesPage`: never a hidden version's number (RVS-R3)
+      return {
+        records: page.map((r) => r.row),
+        next: rows.length > LIST_PAGE_SIZE || capped ? (page.at(-1)?.id ?? null) : null,
+      };
+    },
+    sourceRecord: (versionId) =>
+      isShown("source", versionId) ? readSourceRecordView(db, versionId) : undefined,
     mergeCandidates() {
       // one more than the limit tells whether the list was cut; a wider read while hidden pairs left it short
       const cap = Math.max(maxScan, 1);

@@ -172,6 +172,19 @@ export const AttachmentSchema = z.strictObject({
 });
 export type Attachment = z.infer<typeof AttachmentSchema>;
 
+/** The longest raw text (UTF-16 units) one record carries: over it the record is refused, never cut (RAW-D6). */
+export const MAX_RAW_TEXT_LENGTH = 262_144;
+
+/**
+ * The text the origin system gave, as received (a mail's MIME text, a messenger API's JSON text). Kept for display
+ * only (RAW-D5); attachment content and credentials are not put in (the Connector's duty, RAW-R1).
+ */
+export const RawPayloadSchema = z.strictObject({
+  mediaType: z.string().min(1).max(MAX_ATTACHMENT_MEDIA_TYPE_LENGTH),
+  text: z.string().min(1).max(MAX_RAW_TEXT_LENGTH),
+});
+export type RawPayload = z.infer<typeof RawPayloadSchema>;
+
 /**
  * Code points `[start, end)` of the record's body and where they came from. `attachment` is the
  * index into the record's `attachments` of the attachment this text came from; the locator then
@@ -236,6 +249,8 @@ export const SourceRecordSchema = z.strictObject({
   createdAt: timestamp.optional(),
   updatedAt: timestamp.optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
+  /** The origin system's text as received, shown and never searched or extracted (RAW-R4). */
+  raw: RawPayloadSchema.optional(),
 });
 export type SourceRecord = z.infer<typeof SourceRecordSchema>;
 

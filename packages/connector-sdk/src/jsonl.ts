@@ -121,6 +121,7 @@ export function recordToChange(
           createdAt: record.created_at,
           updatedAt: record.updated_at,
           metadata: record.metadata,
+          ...(record.raw && { raw: { mediaType: record.raw.media_type, text: record.raw.text } }),
           ...(record.attachments && {
             attachments: record.attachments.map((a) => ({
               name: a.name,
